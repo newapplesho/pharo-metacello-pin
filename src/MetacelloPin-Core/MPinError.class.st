@@ -1,5 +1,6 @@
 "
-I am signaled when a reference cannot be resolved or a remote file cannot be read.
+I am the error metacello-pin signals, for example when a GitHub API request fails, an
+answer is not a commit SHA, a directory does not exist, or untrusted input is refused.
 "
 Class {
 	#name : #MPinError,

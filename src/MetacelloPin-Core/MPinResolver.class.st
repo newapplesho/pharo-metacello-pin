@@ -1,6 +1,8 @@
 "
-I am the abstract interface used to turn a `MPinReference` into a commit SHA and to read a
-baseline source from a remote repository at a given commit.
+I am the abstract interface for turning an `MPinReference` into a commit SHA, listing the
+tags of its repository, and reading a remote baseline source (Tonel or FileTree) at a
+commit. Subclasses implement `resolveSha:`, `defaultBranchOf:`, `listTags:`,
+`fetch:path:at:` and `listFiles:path:at:`; I build the rest on them.
 "
 Class {
 	#name : #MPinResolver,
@@ -16,7 +18,67 @@ MPinResolver >> defaultBranchOf: aReference [
 
 { #category : #resolving }
 MPinResolver >> fetch: aReference baselineNamed: aProjectName at: aSha [
-	"Answer the Tonel source of BaselineOf<aProjectName> at aSha, or nil if it cannot be read."
+	"Answer the Tonel source of BaselineOf<aProjectName> at aSha, or nil if it cannot be
+	read."
+
+	^ self fetch: aReference path: (aReference baselineFilePathFor: aProjectName) at: aSha
+]
+
+{ #category : #resolving }
+MPinResolver >> fetch: aReference path: aPath at: aSha [
+	"Answer the file at aPath at aSha, or nil."
+
+	self subclassResponsibility
+]
+
+{ #category : #resolving }
+MPinResolver >> fetchFileTree: aReference baselineNamed: aProjectName at: aSha [
+	"Answer the FileTree instance method files of BaselineOf<aProjectName> at aSha, or nil
+	if there are none. Baselines often split their specs over several methods (baseline:
+	calling baselineCommon: and so on), so read up to maxFileTreeMethods of them; if the
+	directory cannot be listed, read baseline..st alone."
+
+	| directory names files |
+	directory := (aReference fileTreeClassPathFor: aProjectName) , '/instance'.
+	names := [ self listFiles: aReference path: directory at: aSha ]
+		         on: Error
+		         do: [ #( 'baseline..st' ) ].
+	names := (names select: [ :each | self class isFileTreeMethodFileName: each ]) sorted.
+	names := names first: (names size min: self maxFileTreeMethods).
+	files := (names collect: [ :each |
+		          self fetch: aReference path: directory , '/' , each at: aSha ]) reject: [
+		         :each | each isNil ].
+	^ files ifEmpty: [ nil ]
+]
+
+{ #category : #testing }
+MPinResolver class >> isFileTreeMethodFileName: aString [
+	"These names come from the network and go into a URL. Accept ASCII letters, digits, '.'
+	and '_', ending in .st; FileTree stores the selector baseline: as baseline..st."
+
+	^ aString isString and: [
+		  (aString endsWith: '.st') and: [
+			  aString size <= 200 and: [
+				  aString allSatisfy: [ :each |
+					  (MPinReference isAsciiAlphaNumeric: each) or: [ '._' includes: each ] ] ] ] ]
+]
+
+{ #category : #resolving }
+MPinResolver >> listFiles: aReference path: aPath at: aSha [
+	"Answer the names of the files in the directory aPath at aSha."
+
+	self subclassResponsibility
+]
+
+{ #category : #accessing }
+MPinResolver >> maxFileTreeMethods [
+
+	^ 100
+]
+
+{ #category : #resolving }
+MPinResolver >> listTags: aReference [
+	"Answer the tags as associations from tag name to commit SHA."
 
 	self subclassResponsibility
 ]
@@ -31,8 +93,9 @@ MPinResolver >> refLabelFor: aReference [
 
 { #category : #resolving }
 MPinResolver >> resolve: aReference [
-	"Answer the commit SHA of aReference. The answer is validated because it is written into
-	baseline sources and lock scripts."
+	"Answer the commit SHA of aReference in lowercase, or signal MPinError if the answer is
+	not a 40-character SHA. It is checked because it gets written into baseline sources and
+	lock scripts."
 
 	| sha |
 	sha := (self resolveSha: aReference) asString trimBoth asLowercase.
@@ -45,4 +108,16 @@ MPinResolver >> resolve: aReference [
 MPinResolver >> resolveSha: aReference [
 
 	self subclassResponsibility
+]
+
+{ #category : #resolving }
+MPinResolver >> tagsOf: aReference [
+	"Answer the tags (tag name -> commit SHA). They come from the network and end up in
+	baseline sources, so drop any without a safe ref name or a valid commit SHA."
+
+	^ ((self listTags: aReference)
+		   select: [ :each |
+				   (each key isString and: [ MPinReference isSafeName: each key ]) and: [
+					   each value isString and: [ MPinReference isCommitSha: each value ] ] ]
+		   thenCollect: [ :each | each key -> each value asLowercase ]) asArray
 ]

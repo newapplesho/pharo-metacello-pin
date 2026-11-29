@@ -1,30 +1,37 @@
 "Walkthrough: how lock follows a dependency tree.
 
-Paste this file into a Playground and choose Print it (Ctrl+P) to see the lock script, or
-Debug it (Ctrl+Shift+D) and step Into the lock: line. Useful places to stop:
-- MPinLocker>>lock: takes one occurrence after another from a queue.
-- MPinLocker>>enqueueDependenciesOf: reads a dependency's baseline and adds its references
-  to the queue.
-- MPinLocker>>checkConflict: warns when a project is requested at another commit.
+Paste this file into a Playground, select everything and choose Print it (Ctrl+P) to see
+the lock script. To follow the code, choose Debug it (Ctrl+Shift+D) instead, press Over
+until the line that sends lock:, then press Into. Useful places to stop:
+- MPinLocker>>lock: takes occurrences (MPinOccurrence, one per repository: string) from a
+  queue, one at a time.
+- MPinLocker>>visit: skips a reference for another platform (skip:).
+- MPinLocker>>remoteOccurrencesOf: reads a dependency's baseline (Tonel first, then
+  FileTree), and enqueueDependenciesOf: adds its references to the queue.
+- MPinLocker>>checkConflict: warns when a project that is already locked is asked for
+  again at a different commit.
 - MPinLocker>>entriesInLoadOrder puts dependencies before the baselines that need them.
 
-It does not use the network. MPinStubResolver answers made-up SHAs (1111..., 2222...) and
-baseline sources for made-up projects under github://example/.
+It uses the test fixtures, so it needs the Tests group (make load loads it). It does not
+use the network: MPinStubResolver answers made-up SHAs (1111..., 2222...) and baseline
+sources for made-up projects under github://example/.
 
 The tree:
   Root -+- Mid v1.0 (1111...)
-        |    +- Leaf v1.0 (3333...)     another version of Leaf than Root asks for
-        |    +- NoTonel main (4444...)  no baseline source, like a FileTree repository
+        |    +- Leaf v1.0 (3333...)     not the Leaf version that Root asks for
+        |    +- NoTonel main (4444...)  has no baseline source, in Tonel or FileTree
         |    +- GsOnly main (5555...)   only inside spec for: #gemstone do: [ ... ]
-        +- Leaf v2.0 (2222...)
+        +- Leaf v2.0 (2222...)        a FileTree baseline
 
 What to look for in the result:
-- NoTonel and GsOnly are locked: lock follows the dependencies of Mid.
-- Leaf stays at 2222... (the one closest to Root), with a conflict warning.
+- NoTonel is in the script although Root does not name it: lock follows the dependencies
+  of Mid.
+- Leaf stays at 2222..., the version Root asks for (closest to Root), with a conflict
+  warning. Its baseline is read from FileTree.
 - NoTonel is locked, but lock cannot read its baseline, so it warns and stops there.
-- The load order is Leaf, NoTonel, GsOnly, Mid: dependencies first.
-- GsOnly is locked and loaded even though only GemStone needs it. The scanner reads every
-  spec for: block, whatever the platform (see ROADMAP.md)."
+- GsOnly is not locked: it is only for GemStone, and this image is Pharo. The script lists
+  it as skipped.
+- The load order is Leaf, NoTonel, Mid: dependencies first."
 
 | sha root mid leaf resolver occurrences lockfile |
 sha := [ :digit | String new: 40 withAll: digit ].
@@ -36,8 +43,9 @@ root := 'baseline: spec
 		spec baseline: ''Mid'' with: [ spec repository: ''github://example/Mid:v1.0/src'' ].
 		spec baseline: ''Leaf'' with: [ spec repository: ''github://example/Leaf:v2.0/src'' ] ]'.
 
-"Remote baselines are Tonel files. tonelClassNamed:body: wraps a method body, which starts
- with 'baseline: spec [' as in a Tonel file."
+"Mid is a Tonel file: tonelClassNamed:body: (below) wraps the method in a Tonel class
+ definition, so the method starts with 'baseline: spec [' as in a Tonel file. Leaf is a
+ FileTree method file: the protocol on the first line, then the method source."
 mid := 'baseline: spec [
 	<baseline>
 	spec for: #common do: [
@@ -47,7 +55,8 @@ mid := 'baseline: spec [
 	spec for: #gemstone do: [
 		spec baseline: ''GsOnly'' with: [
 			spec repository: ''github://example/GsOnly:main/src'' ] ]'.
-leaf := 'baseline: spec [
+leaf := 'baselines
+baseline: spec
 	<baseline>'.
 
 resolver := MPinStubResolver new
@@ -57,9 +66,7 @@ resolver := MPinStubResolver new
 	at: 'example/NoTonel@main' sha: (sha value: $4);
 	at: 'example/GsOnly@main' sha: (sha value: $5);
 	baselineNamed: 'Mid' source: (MPinTestFixtures tonelClassNamed: 'BaselineOfMid' body: mid);
-	baselineNamed: 'Leaf' source: (MPinTestFixtures tonelClassNamed: 'BaselineOfLeaf' body: leaf);
-	baselineNamed: 'GsOnly'
-		source: (MPinTestFixtures tonelClassNamed: 'BaselineOfGsOnly' body: leaf);
+	fileTreeBaselineNamed: 'Leaf' source: leaf;
 	yourself.
 
 occurrences := MPinScanner new scanMethodSource: root owner: #BaselineOfRoot.

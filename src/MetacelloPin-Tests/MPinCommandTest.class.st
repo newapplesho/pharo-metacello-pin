@@ -1,5 +1,6 @@
 "
-I test how `MPinCommand` reads its arguments, without touching the network.
+I test how `MPinCommand` reads its arguments and what `run` answers for help, an unknown
+command and a missing directory. I do not use the network.
 "
 Class {
 	#name : #MPinCommandTest,
@@ -60,4 +61,18 @@ MPinCommandTest >> testUnknownCommandFails [
 	self
 		assert: (self commandOn: #( 'frobnicate' )) run
 		equals: 'unknown command: frobnicate'
+]
+
+{ #category : #tests }
+MPinCommandTest >> testPositionalArgumentsSkipPackage [
+
+	self
+		assert:
+		(self commandOn: #( 'update' '--package' 'NeoYAML@v0.2.0' 'src' ))
+			positionalArguments asArray
+		equals: #( 'update' 'src' ).
+	self
+		assert: ((self commandOn: #( 'update' '--package=NeoYAML' )) optionAt: '--package')
+		equals: 'NeoYAML'.
+	self assert: ((self commandOn: #( 'update' )) optionAt: '--package') isNil
 ]

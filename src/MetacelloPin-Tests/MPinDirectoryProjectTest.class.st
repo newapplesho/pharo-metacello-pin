@@ -1,9 +1,9 @@
 "
-I test `MPinTonelProject` on Tonel files in an in-memory file system: which strings `pin`
-rewrites, and that the file is still valid Tonel afterwards.
+I test `MPinDirectoryProject` on Tonel files in an in-memory file system: which strings `pin`
+rewrites and whether the result is still valid Tonel.
 "
 Class {
-	#name : #MPinTonelProjectTest,
+	#name : #MPinDirectoryProjectTest,
 	#superclass : #TestCase,
 	#instVars : [
 		'root',
@@ -13,13 +13,13 @@ Class {
 }
 
 { #category : #running }
-MPinTonelProjectTest >> project [
+MPinDirectoryProjectTest >> project [
 
-	^ MPinTonelProject on: root
+	^ MPinDirectoryProject on: root
 ]
 
 { #category : #running }
-MPinTonelProjectTest >> setUp [
+MPinDirectoryProjectTest >> setUp [
 
 	super setUp.
 	root := FileSystem memory / 'src'.
@@ -29,13 +29,13 @@ MPinTonelProjectTest >> setUp [
 ]
 
 { #category : #'tests-files' }
-MPinTonelProjectTest >> testOccurrences [
+MPinDirectoryProjectTest >> testOccurrences [
 
 	self assert: self project occurrences size equals: 4
 ]
 
 { #category : #'tests-files' }
-MPinTonelProjectTest >> testPinRewritesOnlyLiterals [
+MPinDirectoryProjectTest >> testPinRewritesOnlyLiterals [
 
 	| before after |
 	before := file contents.
@@ -47,14 +47,14 @@ MPinTonelProjectTest >> testPinRewritesOnlyLiterals [
 ]
 
 { #category : #'tests-files' }
-MPinTonelProjectTest >> testPinnedFileIsStillValidTonel [
+MPinDirectoryProjectTest >> testPinnedFileIsStillValidTonel [
 
 	self project pinWith: MPinTestFixtures stubResolver.
 	self assert: (MPinScanner new scanTonelString: file contents) size equals: 4
 ]
 
 { #category : #'tests-files' }
-MPinTonelProjectTest >> testSameUrlInClassCommentIsNotRewritten [
+MPinDirectoryProjectTest >> testSameUrlInClassCommentIsNotRewritten [
 
 	| comment |
 	comment := '"
@@ -71,7 +71,7 @@ I load ''github://newapplesho/aws-sdk-smalltalk/src'' by default.
 ]
 
 { #category : #'tests-files' }
-MPinTonelProjectTest >> testNoTemporaryFileIsLeft [
+MPinDirectoryProjectTest >> testNoTemporaryFileIsLeft [
 
 	self project pinWith: MPinTestFixtures stubResolver.
 	self assert: (root / 'BaselineOfSample') children size equals: 1

@@ -1,5 +1,5 @@
 "
-I hold the shared fixtures (SHAs and baseline sources) used by the MetacelloPin tests.
+I hold the SHAs and baseline sources shared by the MetacelloPin tests.
 "
 Class {
 	#name : #MPinTestFixtures,
@@ -41,6 +41,48 @@ MPinTestFixtures class >> shaB [
 MPinTestFixtures class >> shaC [
 
 	^ 'cccccccccccccccccccccccccccccccccccccccc'
+]
+
+{ #category : #fixtures }
+MPinTestFixtures class >> pinnedBaselineBody [
+	"After pin: NeoYAML at tag v0.1.5, AWS at branch main, DuckDB at a SHA with no ref
+	comment."
+
+	^ 'baseline: spec
+	<baseline>
+	spec for: #common do: [
+		spec baseline: ''NeoYAML'' with: [
+			spec repository: ''github://newapplesho/NeoYAML:' , self shaA , '/src'' "v0.1.5" ].
+		spec baseline: ''AWS'' with: [
+			spec repository: ''github://newapplesho/aws-sdk-smalltalk:' , self shaB
+	  , '/src'' "main" ].
+		spec baseline: ''DuckDB'' with: [
+			spec repository: ''github://newapplesho/duckdb-smalltalk:' , self shaC
+	  , '/src'' ] ]'
+]
+
+{ #category : #fixtures }
+MPinTestFixtures class >> shaD [
+
+	^ 'dddddddddddddddddddddddddddddddddddddddd'
+]
+
+{ #category : #fixtures }
+MPinTestFixtures class >> updateResolver [
+	"NeoYAML has the newer tags v0.2.0 and v0.10.0 and a few non-version tags; AWS's main
+	has moved to shaC."
+
+	^ MPinStubResolver new
+		  project: 'newapplesho/NeoYAML' tags: {
+				  ('v0.1.4' -> self shaD).
+				  ('v0.1.5' -> self shaA).
+				  ('v0.2.0' -> self shaB).
+				  ('v0.10.0' -> self shaC).
+				  ('v1.0.0-rc1' -> self shaD).
+				  ('nightly' -> self shaD) };
+		  at: 'newapplesho/NeoYAML@v0.2.0' sha: self shaB;
+		  at: 'newapplesho/aws-sdk-smalltalk@main' sha: self shaC;
+		  yourself
 ]
 
 { #category : #fixtures }

@@ -1,7 +1,7 @@
 "
-I am the `metacello-pin` command line entry point on Pharo 14. Pharo 14 sends every command
-line to Clap and no longer calls `CommandLineHandler` subclasses, so I am a Clap command.
-I pass the arguments to `MPinCommand`, which runs the command and lists the usage.
+I am the `metacello-pin` entry point on Pharo 14 and later. These versions send every
+command line to Clap, Pharo's command line framework, instead of to `CommandLineHandler`
+subclasses. I hand the arguments to `MPinCommand`.
 "
 Class {
 	#name : #MPinClapCommand,
@@ -19,10 +19,13 @@ MPinClapCommand class >> commandSpecification [
 		  addHelp;
 		  addPositional: #words spec: [ :positional |
 				  positional
-					  description: 'check, pin, lock or help, then the directory (default: src)';
+					  description:
+						  'check, pin, lock, outdated, update or help, then the directory (default: src)';
 					  multiple: true;
 					  defaultValue: [ :match | #(  ) ] ];
 		  addFlagWithPositional: #output description: 'File written by lock';
+		  addFlagWithPositional: #package
+		  description: 'Baseline that update moves, as Name or Name@ref';
 		  yourself
 ]
 
@@ -33,6 +36,8 @@ MPinClapCommand >> arguments [
 	result := OrderedCollection withAll: (self positional: #words).
 	(self hasFlag: #output) ifTrue: [
 		result add: '--output=' , (self positional: #output) ].
+	(self hasFlag: #package) ifTrue: [
+		result add: '--package=' , (self positional: #package) ].
 	^ result
 ]
 

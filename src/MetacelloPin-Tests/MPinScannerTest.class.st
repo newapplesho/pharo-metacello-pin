@@ -1,6 +1,6 @@
 "
-I test how `MPinScanner` finds the `repository:` sends in a baseline method, and what it
-records for each of them.
+I test how `MPinScanner` finds the `repository:` sends in a baseline method and what it
+records for each.
 "
 Class {
 	#name : #MPinScannerTest,

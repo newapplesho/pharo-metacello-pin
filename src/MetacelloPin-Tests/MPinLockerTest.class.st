@@ -1,7 +1,6 @@
 "
-I test `MPinLocker` and `MPinLockfile`: following dependencies of dependencies, conflicts,
-the load order, the generated script and writing it to a file. `MPinStubResolver` answers
-in place of GitHub.
+I test `MPinLocker` and `MPinLockfile`: transitive dependencies, conflicts, load order, and
+the generated script and its file. `MPinStubResolver` stands in for GitHub.
 "
 Class {
 	#name : #MPinLockerTest,

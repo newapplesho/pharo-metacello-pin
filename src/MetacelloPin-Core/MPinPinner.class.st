@@ -1,13 +1,15 @@
 "
-I rewrite baseline sources so that every unpinned GitHub baseline reference points to a
-commit SHA, keeping the original ref as a trailing comment:
+I rewrite baseline sources so that every unpinned GitHub reference in a
+`spec baseline:with:` or `spec package:with:` points to a commit SHA, with the original
+ref (or the default branch, if there was none) in a trailing comment:
 
 ```
 spec repository: 'github://owner/project:<sha>/src' ""v1.2.0""
 ```
 
-I replace only the string literal, by its position in the parsed method, so the rest of
-the source (including identical text in comments) is left untouched.
+I replace the literal by its position in the parsed method, so identical text
+elsewhere, comments included, stays untouched. If a reference cannot be resolved, I leave
+it as it is and record the error on its occurrence.
 "
 Class {
 	#name : #MPinPinner,
@@ -39,8 +41,8 @@ MPinPinner >> pin: anOccurrence in: aSource [
 
 { #category : #pinning }
 MPinPinner >> pinSource: aSource occurrences: aCollection [
-	"I rewrite from the end of the source to the start, so the positions of the earlier
-	literals stay valid."
+	"Pin the occurrences in aCollection that are not pinned yet and answer the new source.
+	Replace from the end backward so that earlier positions stay valid."
 
 	| pending |
 	pending := (aCollection select: [ :each | each needsPin ]) sorted: [ :a :b |

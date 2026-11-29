@@ -1,6 +1,6 @@
 "
-I test `MPinGitHubResolver` offline against local Zinc servers standing in for
-api.github.com and raw.githubusercontent.com.
+I test `MPinGitHubResolver` offline, with local Zinc servers in place of api.github.com and
+raw.githubusercontent.com.
 "
 Class {
 	#name : #MPinGitHubResolverTest,
@@ -113,4 +113,82 @@ MPinGitHubResolverTest >> testUnsuccessfulAnswerSignalsError [
 	| resolver |
 	resolver := self resolverAnswering: [ :request | ZnResponse notFound: request url ].
 	self should: [ resolver resolve: self reference ] raise: MPinError
+]
+
+{ #category : #'tests-api' }
+MPinGitHubResolverTest >> testListTagsReadsNamesAndCommits [
+
+	| resolver tags |
+	resolver := self resolverAnswering: [ :request |
+		            ZnResponse ok: (ZnEntity text: '[{"name":"v0.1.5","commit":{"sha":"'
+				             , MPinTestFixtures shaB , '","url":null}},{"name":"v0.1.6"}]') ].
+	tags := resolver tagsOf: self reference.
+	self assert: tags equals: { ('v0.1.5' -> MPinTestFixtures shaB) }.
+	self assert: requests last url pathPrintString equals: '/repos/newapplesho/NeoYAML/tags'.
+	self assert: (requests last url queryAt: 'per_page') equals: '100'.
+	self assert: (requests last headers at: 'Authorization') equals: 'Bearer SECRET'
+]
+
+{ #category : #'tests-api' }
+MPinGitHubResolverTest >> testListTagsReadsEveryPage [
+
+	| resolver full |
+	full := '[' , (',' join: ((1 to: 100) collect: [ :index |
+			          '{"name":"v1.' , index printString , '","commit":{"sha":"'
+			          , MPinTestFixtures shaA , '"}}' ])) , ']'.
+	resolver := self resolverAnswering: [ :request |
+		            ZnResponse ok: (ZnEntity text: ((request url queryAt: 'page') = '1'
+					              ifTrue: [ full ]
+					              ifFalse: [ '[]' ])) ].
+	self assert: (resolver tagsOf: self reference) size equals: 100.
+	self
+		assert: (requests collect: [ :each | each url queryAt: 'page' ]) asArray
+		equals: #( '1' '2' )
+]
+
+{ #category : #'tests-api' }
+MPinGitHubResolverTest >> testAnswerCannotCreateObjects [
+
+	| resolver |
+	resolver := self resolverAnswering: [ :request |
+		            ZnResponse ok: (ZnEntity text: 'Point[1,2]') ].
+	self should: [ resolver defaultBranchOf: self reference ] raise: MPinError.
+	self should: [ resolver tagsOf: self reference ] raise: MPinError
+]
+
+{ #category : #'tests-raw' }
+MPinGitHubResolverTest >> testFetchFileTreeReadsEveryMethod [
+
+	| resolver files listing |
+	listing := '[{"name":"baseline..st","type":"file"},{"name":"baselinecommon..st","type":"file"},'
+	           , '{"name":"../evil.st","type":"file"},{"name":"sub","type":"dir"}]'.
+	resolver := self resolverAnswering: [ :request |
+		            (request url pathPrintString includesSubstring: '/contents/')
+			            ifTrue: [ ZnResponse ok: (ZnEntity text: listing) ]
+			            ifFalse: [
+			            ZnResponse ok: (ZnEntity text: 'baselines' , String lf , request url segments last) ] ].
+	files := resolver fetchFileTree: self reference baselineNamed: 'NeoYAML' at: 'abc'.
+	self assert: files size equals: 2.
+	self
+		assert: (requests first url pathPrintString)
+		equals: '/repos/newapplesho/NeoYAML/contents/src/BaselineOfNeoYAML.package/BaselineOfNeoYAML.class/instance'.
+	self assert: (requests first url queryAt: 'ref') equals: 'abc'.
+	self
+		assert: requests last url pathPrintString
+		equals:
+		'/newapplesho/NeoYAML/abc/src/BaselineOfNeoYAML.package/BaselineOfNeoYAML.class/instance/baselinecommon..st'.
+	self deny: (requests last headers includesKey: 'Authorization')
+]
+
+{ #category : #'tests-raw' }
+MPinGitHubResolverTest >> testFetchFileTreeFallsBackToBaselineMethod [
+
+	| resolver files |
+	resolver := self resolverAnswering: [ :request |
+		            (request url pathPrintString includesSubstring: '/contents/')
+			            ifTrue: [ ZnResponse notFound: request url ]
+			            ifFalse: [ ZnResponse ok: (ZnEntity text: 'baselines') ] ].
+	files := resolver fetchFileTree: self reference baselineNamed: 'NeoYAML' at: 'abc'.
+	self assert: files equals: #( 'baselines' ).
+	self assert: (requests last url pathPrintString endsWith: '/instance/baseline..st')
 ]

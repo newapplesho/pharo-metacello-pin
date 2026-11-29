@@ -1,14 +1,17 @@
 "
-I am a Spec2 window for pinning the baselines loaded in the image.
+I am a Spec2 window for pinning the baselines loaded in the image. Open me from the World
+menu (Library > Metacello Pin) or with `MPinPresenter new open`.
 
-Select a baseline on the left to see its repository references. The line under the table
-counts them by status and says what to do next. `Pin` rewrites the selected baseline in the
-image (commit it with Iceberg afterwards). `Lock` resolves the whole dependency tree and
-shows the lock script below. `Lock` does not write a file: `Save...` writes the script to a
-file that you choose, and the label above the script says whether it has been saved. `Pin`
-and `Lock` stay disabled until they have something to do.
+Pick a baseline on the left to list its repository references; the line under the table
+counts them by status and suggests the next step. `Pin` rewrites the baseline in the image,
+ready to commit with Iceberg. `Lock` resolves the whole dependency tree to commit SHAs and
+shows the lock script below without saving it. The lock script is Smalltalk code that
+makes Metacello load every dependency at those SHAs. `Save...` writes it to a file you
+choose, and the label above the script says whether it is saved. `Pin`, `Lock` and
+`Outdated` stay disabled until there is work for them.
 
-Open me from the World menu (Library > Metacello Pin) or with `MPinPresenter new open`.
+`Outdated` asks GitHub for newer versions of the pinned references. Select an outdated row,
+pick a version under the table and press `Update` to move the pin in the image.
 "
 Class {
 	#name : #MPinPresenter,
@@ -24,7 +27,11 @@ Class {
 		'saveButton',
 		'lockfile',
 		'guideLabel',
-		'statusLabel'
+		'statusLabel',
+		'outdatedButton',
+		'versionList',
+		'updateButton',
+		'checkResolver'
 	],
 	#category : #'MetacelloPin-GUI'
 }
@@ -52,9 +59,13 @@ MPinPresenter >> connectPresenters [
 	baselineList whenSelectionChangedDo: [ :selection |
 			self refresh.
 			self resetLockPane ].
+	occurrenceTable whenSelectionChangedDo: [ :selection |
+		self showVersionsOf: selection selectedItem ].
 	refreshButton action: [ self refresh ].
 	pinButton action: [ self pin ].
 	lockButton action: [ self lock ].
+	outdatedButton action: [ self outdated ].
+	updateButton action: [ self update ].
 	saveButton action: [ self save ]
 ]
 
@@ -65,6 +76,7 @@ MPinPresenter >> buttonsLayout [
 		  add: refreshButton expand: false;
 		  add: pinButton expand: false;
 		  add: lockButton expand: false;
+		  add: outdatedButton expand: false;
 		  add: guideLabel;
 		  yourself
 ]
@@ -81,6 +93,7 @@ MPinPresenter >> defaultLayout [
 						    add: (SpBoxLayout newTopToBottom
 								     add: occurrenceTable;
 								     add: statusLabel expand: false;
+								     add: self updateLayout expand: false;
 								     yourself);
 						    yourself);
 				   add: self lockLayout;
@@ -91,14 +104,19 @@ MPinPresenter >> defaultLayout [
 { #category : #initialization }
 MPinPresenter >> initializeOccurrenceTable [
 
+	"The Note column shows the versions that Outdated finds. It comes before the long
+	Repository column so that it stays visible."
+
 	occurrenceTable := self newTable.
 	{
-		('Status' -> [ :each | each statusString ]).
-		('Project' -> [ :each | each projectName ifNil: [ '-' ] ]).
-		('Repository' -> [ :each | self repositoryLabelOf: each ]).
-		('Note' -> [ :each | each note ]) } do: [ :column |
-			occurrenceTable addColumn:
-				(SpStringTableColumn title: column key evaluated: column value) ]
+		{ 'Status'. [ :each | each statusString ]. 80 }.
+		{ 'Project'. [ :each | each projectName ifNil: [ '-' ] ]. 110 }.
+		{ 'Note'. [ :each | each note ]. nil }.
+		{ 'Repository'. [ :each | self repositoryLabelOf: each ]. nil } } do: [ :column |
+			| tableColumn |
+			tableColumn := SpStringTableColumn title: column first evaluated: column second.
+			column third ifNotNil: [ :width | tableColumn width: width ].
+			occurrenceTable addColumn: tableColumn ]
 ]
 
 { #category : #initialization }
@@ -112,7 +130,8 @@ MPinPresenter >> initializePresenters [
 	self initializeLockPane.
 	self initializeButtons.
 	guideLabel := self newLabel
-		              label: 'Select a baseline, then Pin it (in this image) or Lock it.';
+		              label:
+			              'Select a baseline, then Pin it (in this image), Lock it, or look for newer versions.';
 		              yourself.
 	statusLabel := self newLabel
 		               label: 'Select a baseline on the left.';
@@ -135,7 +154,21 @@ MPinPresenter >> initializeButtons [
 		              label: 'Lock';
 		              help: 'Show the lock script below. It is not saved to a file.';
 		              enabled: false;
-		              yourself
+		              yourself.
+	outdatedButton := self newButton
+		                  label: 'Outdated';
+		                  help: 'Ask GitHub for newer versions of the pinned references';
+		                  enabled: false;
+		                  yourself.
+	versionList := self newDropList
+		               display: [ :each | each description ];
+		               enabled: false;
+		               yourself.
+	updateButton := self newButton
+		                label: 'Update';
+		                help: 'Move the selected reference to the chosen version in this image';
+		                enabled: false;
+		                yourself
 ]
 
 { #category : #initialization }
@@ -167,6 +200,14 @@ MPinPresenter >> lock [
 	lockLabel label:
 		'Lock script for ' , baselineList selectedItem name , ': not saved to a file yet.'.
 	saveButton enabled: true
+]
+
+{ #category : #actions }
+MPinPresenter >> outdated [
+
+	self selectedProject ifNil: [ ^ self ].
+	checkResolver := self resolver.
+	self showChecked: (self selectedProject outdatedWith: checkResolver)
 ]
 
 { #category : #layout }
@@ -212,28 +253,84 @@ MPinPresenter >> resetLockPane [
 
 { #category : #private }
 MPinPresenter >> show: aCollectionOfOccurrences [
-	"Show the occurrences in the table, summarize them in the status line, and enable only
-	the buttons that have something to do."
+	"Fill the table and the status line, and enable the buttons that have work to do."
 
 	occurrenceTable items: aCollectionOfOccurrences.
+	self showVersionsOf: nil.
 	statusLabel label: (self summaryOf: aCollectionOfOccurrences).
 	lockButton enabled: aCollectionOfOccurrences notEmpty.
+	outdatedButton enabled:
+		(aCollectionOfOccurrences anySatisfy: [ :each | each canBeUpdated ]).
 	pinButton enabled:
 		(aCollectionOfOccurrences anySatisfy: [ :each | self waitsForPin: each ])
 ]
 
 { #category : #private }
+MPinPresenter >> showChecked: aCollectionOfOccurrences [
+	"Show the result of outdated and select the first outdated row."
+
+	self show: aCollectionOfOccurrences.
+	aCollectionOfOccurrences
+		detect: [ :each | each isOutdated ]
+		ifFound: [ :each | occurrenceTable selectItem: each ]
+]
+
+{ #category : #private }
+MPinPresenter >> showVersionsOf: anOccurrence [
+	"List the versions anOccurrence can move to, newest first."
+
+	| versions |
+	versions := (anOccurrence notNil and: [ anOccurrence isOutdated ])
+		            ifTrue: [ anOccurrence updates ]
+		            ifFalse: [ #(  ) ].
+	versionList items: versions.
+	versions ifNotEmpty: [ versionList selectIndex: 1 ].
+	versionList enabled: versions notEmpty.
+	updateButton enabled: versions notEmpty
+]
+
+{ #category : #actions }
+MPinPresenter >> update [
+	"Move the selected reference to the chosen version, then check again so the table shows
+	what is still outdated."
+
+	| occurrence choice |
+	occurrence := occurrenceTable selectedItem ifNil: [ ^ self ].
+	choice := versionList selectedItem ifNil: [ ^ self ].
+	self selectedProject updateWith: ((MPinUpdater resolver: checkResolver)
+			 projectName: occurrence projectName;
+			 update: choice;
+			 yourself).
+	self showChecked: (self selectedProject outdatedWith: checkResolver).
+	statusLabel label: 'Updated ' , occurrence projectName , ' to ' , choice label
+		, ' in this image only: commit it with Iceberg, then Lock again.'
+]
+
+{ #category : #layout }
+MPinPresenter >> updateLayout [
+
+	^ SpBoxLayout newLeftToRight
+		  add: (self newLabel
+				   label: 'Move to:';
+				   yourself)
+		  expand: false;
+		  add: versionList;
+		  add: updateButton expand: false;
+		  yourself
+]
+
+{ #category : #private }
 MPinPresenter >> waitsForPin: anOccurrence [
-	"Answer whether Pin would still change anOccurrence. After a pin, the occurrence keeps
-	its old reference, so needsPin alone is still true for it."
+	"Answer whether Pin would still change anOccurrence. needsPin alone is not enough: after
+	Pin, the occurrence still holds its old reference, so needsPin stays true. Pin sets
+	resolvedSha instead."
 
 	^ anOccurrence needsPin and: [ anOccurrence resolvedSha isNil ]
 ]
 
 { #category : #private }
 MPinPresenter >> summaryOf: aCollectionOfOccurrences [
-	"Answer the status line: how many references the selected baseline has in each status,
-	and what to do next."
+	"Answer the status line: the reference count per status, then the next steps."
 
 	| baseline |
 	baseline := baselineList selectedItem ifNil: [ ^ 'Select a baseline on the left.' ].
@@ -241,14 +338,34 @@ MPinPresenter >> summaryOf: aCollectionOfOccurrences [
 			^ baseline name asString
 			  , ' has no spec repository: references, so there is nothing to pin or lock.' ].
 	^ baseline name asString , ': ' , (self countsOf: aCollectionOfOccurrences)
-	  , ((aCollectionOfOccurrences anySatisfy: [ :each | self waitsForPin: each ])
-			   ifTrue: [ ' Press Pin to replace the unpinned refs with commit SHAs.' ]
-			   ifFalse: [ '' ])
+	  , (self nextStepsFor: aCollectionOfOccurrences)
+]
+
+{ #category : #private }
+MPinPresenter >> nextStepsFor: aCollectionOfOccurrences [
+
+	^ String streamContents: [ :stream |
+			  (aCollectionOfOccurrences anySatisfy: [ :each | self waitsForPin: each ])
+				  ifTrue: [
+				  stream nextPutAll: ' Press Pin to replace the unpinned refs with commit SHAs.' ].
+			  (aCollectionOfOccurrences anySatisfy: [ :each | each isOutdated ]) ifTrue: [
+					  stream nextPutAll:
+						  ' Select an outdated row, choose a version and press Update.' ].
+			  (aCollectionOfOccurrences anySatisfy: [ :each | self waitsForCheck: each ])
+				  ifTrue: [ stream nextPutAll: ' Press Outdated to look for newer versions.' ] ]
+]
+
+{ #category : #private }
+MPinPresenter >> waitsForCheck: anOccurrence [
+	"Answer whether Outdated has yet to look at anOccurrence."
+
+	^ anOccurrence canBeUpdated and: [
+		  anOccurrence updates isNil and: [ anOccurrence errorMessage isNil ] ]
 ]
 
 { #category : #private }
 MPinPresenter >> countsOf: aCollectionOfOccurrences [
-	"Answer a text such as '2 unpinned, 1 unsupported.'"
+	"Answer a string such as '2 unpinned, 1 unsupported.'"
 
 	| counts |
 	counts := (aCollectionOfOccurrences collect: [ :each | each statusString ]) asBag.
@@ -272,8 +389,8 @@ MPinPresenter >> resolver [
 
 { #category : #actions }
 MPinPresenter >> save [
-	"Write the script that Lock created. I do not save the text in the pane, because the
-	user may have edited it."
+	"Write the script that Lock created, not the text in the pane, which the user may have
+	edited."
 
 	| file |
 	lockfile ifNil: [ ^ self ].

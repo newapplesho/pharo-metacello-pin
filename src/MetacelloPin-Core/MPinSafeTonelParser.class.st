@@ -1,6 +1,6 @@
 "
-I am a Tonel parser that reads metadata with `MPinSafeSTONReader`, so parsing a baseline
-fetched from a remote repository cannot instantiate arbitrary classes.
+I am a Tonel parser that reads metadata with `MPinSafeSTONReader`, so a baseline fetched
+from a remote repository cannot instantiate arbitrary classes.
 "
 Class {
 	#name : #MPinSafeTonelParser,
