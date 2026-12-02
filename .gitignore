@@ -32,4 +32,6 @@ github-*.zip
 
 # metacello-pin: local Pharo from `make setup`, and temporary files from pin/lock
 pharo-local/
+# extra images for other Pharo versions (make setup PHARO_DIR=pharo-p140 PHARO_VERSION=140)
+/pharo-p[0-9]*/
 *.metacello-pin.tmp

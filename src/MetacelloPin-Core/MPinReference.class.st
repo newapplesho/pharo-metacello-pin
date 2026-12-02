@@ -1,9 +1,8 @@
 "
-I represent a parsed Metacello repository description, for example
-`github://owner/project:ref/path`.
-
-I know whether I am pinned, which means that my ref is a full 40-character hexadecimal
-commit SHA. I can also answer a copy of my description with a commit SHA as the ref.
+I represent a parsed Metacello repository description such as
+`github://owner/project:ref/path`, where the ref is a branch, tag or commit SHA (without
+one, Metacello uses the default branch). I am pinned when my ref is a full 40-character
+hexadecimal commit SHA, and can answer my description with another ref in its place.
 "
 Class {
 	#name : #MPinReference,
@@ -51,6 +50,25 @@ MPinReference >> baselineFilePathFor: aProjectName [
 				  nextPutAll: '.class.st' ]
 ]
 
+{ #category : #accessing }
+MPinReference >> fileTreeClassPathFor: aProjectName [
+	"Answer the FileTree directory of BaselineOf<aProjectName>, whose instance subdirectory
+	holds method files such as baseline..st."
+
+	| baselineName |
+	baselineName := 'BaselineOf' , aProjectName.
+	^ String streamContents: [ :stream |
+			  path ifNotEmpty: [
+					  stream
+						  nextPutAll: path;
+						  nextPut: $/ ].
+			  stream
+				  nextPutAll: baselineName;
+				  nextPutAll: '.package/';
+				  nextPutAll: baselineName;
+				  nextPutAll: '.class' ]
+]
+
 { #category : #testing }
 MPinReference >> hasRef [
 
@@ -59,16 +77,15 @@ MPinReference >> hasRef [
 
 { #category : #testing }
 MPinReference class >> isAsciiAlphaNumeric: aCharacter [
-	"Answer whether aCharacter is an ASCII letter or digit. isAlphaNumeric alone also accepts
-	letters outside ASCII, such as an accented e."
+	"isAlphaNumeric alone also accepts non-ASCII letters such as an accented e."
 
 	^ aCharacter asInteger < 128 and: [ aCharacter isAlphaNumeric ]
 ]
 
 { #category : #testing }
 MPinReference class >> isSafeName: aString [
-	"Owner, project and ref names become part of the API and raw URLs, so I allow only ASCII
-	letters, ASCII digits, '.', '_' and '-', and never '..'."
+	"Owner, project and ref names end up in API and raw URLs: allow ASCII letters and
+	digits, '.', '_' and '-', but no '..'."
 
 	^ aString isEmptyOrNil not and: [
 			  (aString includesSubstring: '..') not and: [
@@ -196,4 +213,11 @@ MPinReference >> scheme [
 MPinReference >> url [
 
 	^ url
+]
+
+{ #category : #converting }
+MPinReference >> withRef: aRef [
+	"Answer a copy of me that points at aRef, a branch, tag or SHA."
+
+	^ self class fromString: (self pinnedTo: aRef)
 ]

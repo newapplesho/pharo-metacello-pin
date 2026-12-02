@@ -1,6 +1,6 @@
 "
-I test `MPinPinner`: which references it pins, the comments it adds, and that pinning a
-second time changes nothing.
+I test which references `MPinPinner` pins, the comments it adds, and that a second pin
+changes nothing.
 "
 Class {
 	#name : #MPinPinnerTest,

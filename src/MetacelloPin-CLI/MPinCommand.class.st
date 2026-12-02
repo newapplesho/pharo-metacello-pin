@@ -1,9 +1,9 @@
 "
-I run one `metacello-pin` command: `check`, `pin`, `lock` or `help`. `usage` lists them.
+I run one `metacello-pin` command: `check`, `pin`, `lock`, `outdated`, `update` or `help`.
 
-The command line entry points (`MPinCommandLineHandler` on Pharo 12 and 13, `MPinClapCommand`
-on Pharo 14) give me the arguments and an output stream. `run` answers nil on success or a
-failure message, and the entry point exits with status 0 or 1 accordingly.
+`MPinCommandLineHandler` (Pharo 12 and 13) and `MPinClapCommand` (Pharo 14 and later) give me the
+arguments and an output stream. They exit with status 0 when `run` answers nil and 1 when
+it answers a failure message.
 "
 Class {
 	#name : #MPinCommand,
@@ -49,16 +49,44 @@ MPinCommand >> lock [
 ]
 
 { #category : #accessing }
-MPinCommand >> outputPath [
-	"Answer the file given with --output=file or --output file, or metacello.lock.st."
+MPinCommand >> optionAt: aName [
+	"Answer the value of --name=value or --name value, or nil."
 
-	| index |
+	| prefix index |
+	prefix := aName , '='.
 	arguments do: [ :each |
-		(each beginsWith: '--output=') ifTrue: [ ^ each allButFirst: 9 ] ].
-	index := arguments indexOf: '--output'.
+		(each beginsWith: prefix) ifTrue: [ ^ each allButFirst: prefix size ] ].
+	index := arguments indexOf: aName.
 	^ (index between: 1 and: arguments size - 1)
 		  ifTrue: [ arguments at: index + 1 ]
-		  ifFalse: [ 'metacello.lock.st' ]
+		  ifFalse: [ nil ]
+]
+
+{ #category : #accessing }
+MPinCommand >> optionsWithValue [
+
+	^ #( '--output' '--package' )
+]
+
+{ #category : #commands }
+MPinCommand >> outdated [
+
+	| occurrences outdated failed |
+	occurrences := self project outdatedWith: self resolver.
+	self report: occurrences.
+	outdated := occurrences count: [ :each | each isOutdated ].
+	failed := occurrences count: [ :each | each errorMessage notNil ].
+	(outdated > 0 or: [ failed > 0 ]) ifTrue: [
+			^ outdated printString , ' outdated, ' , failed printString
+			  , ' failed baseline reference(s)' ].
+	self printLine: 'every pinned GitHub baseline with a ref comment is up to date'.
+	^ nil
+]
+
+{ #category : #accessing }
+MPinCommand >> outputPath [
+
+	^ (self optionAt: '--output') ifNil: [ 'metacello.lock.st' ]
 ]
 
 { #category : #commands }
@@ -74,8 +102,7 @@ MPinCommand >> pin [
 
 { #category : #accessing }
 MPinCommand >> positionalArguments [
-	"Answer the arguments that are not options. The file name after --output is an option
-	value, so I skip it too."
+	"Answer the arguments that are neither options nor the values of --output and --package."
 
 	| result skipNext |
 	result := OrderedCollection new.
@@ -84,7 +111,7 @@ MPinCommand >> positionalArguments [
 			skipNext
 				ifTrue: [ skipNext := false ]
 				ifFalse: [
-						skipNext := each = '--output'.
+						skipNext := self optionsWithValue includes: each.
 						(each beginsWith: '--') ifFalse: [ result add: each ] ] ].
 	^ result
 ]
@@ -107,7 +134,7 @@ MPinCommand >> printUsage [
 { #category : #accessing }
 MPinCommand >> project [
 
-	^ MPinTonelProject on:
+	^ MPinDirectoryProject on:
 		  (self positionalArguments at: 2 ifAbsent: [ 'src' ]) asFileReference
 ]
 
@@ -127,9 +154,8 @@ MPinCommand >> resolver [
 
 { #category : #running }
 MPinCommand >> run [
-	"Answer nil on success, or the message to fail with. An MPinError, such as a missing
-	directory or a GitHub error, becomes that message. Any other error is a bug, and I let
-	it through with its stack trace."
+	"Answer nil or the failure message. An MPinError (missing directory, GitHub error)
+	becomes the message; other errors are bugs and keep their stack trace."
 
 	^ [ self runCommand ]
 		  on: MPinError
@@ -146,6 +172,8 @@ MPinCommand >> runCommand [
 	command = 'check' ifTrue: [ ^ self check ].
 	command = 'pin' ifTrue: [ ^ self pin ].
 	command = 'lock' ifTrue: [ ^ self lock ].
+	command = 'outdated' ifTrue: [ ^ self outdated ].
+	command = 'update' ifTrue: [ ^ self update ].
 	self printUsage.
 	^ command = 'help'
 		  ifTrue: [ nil ]
@@ -164,9 +192,41 @@ MPinCommand >> usage [
 
 	^ 'Usage:
   metacello-pin check [dir]   list references; exit 1 if a GitHub baseline is unpinned
-  metacello-pin pin [dir]     rewrite BaselineOf*/*.class.st to commit SHAs
+  metacello-pin pin [dir]     replace GitHub refs in the BaselineOf* files with commit SHAs
   metacello-pin lock [dir] [--output file]
                               write a lock script (default: metacello.lock.st)
+  metacello-pin outdated [dir]
+                              list newer versions of pinned refs; exit 1 if any
+  metacello-pin update [dir] [--package Name[@ref]]
+                              move every pinned ref to its newest version;
+                              --package moves only Name, to ref if given
 
-dir defaults to src.'
+dir defaults to src. A ref is the branch, tag or SHA after : in a github:// URL.
+Run lock again after update.'
+]
+
+{ #category : #commands }
+MPinCommand >> update [
+
+	| occurrences |
+	occurrences := self project updateWith: self updater.
+	self report: (occurrences select: [ :each |
+			 each appliedUpdate notNil or: [ each errorMessage notNil ] ]).
+	(occurrences anySatisfy: [ :each | each errorMessage notNil ]) ifTrue: [
+		^ 'some references could not be updated' ].
+	self printLine: (occurrences count: [ :each | each appliedUpdate notNil ]) printString
+		, ' reference(s) updated'.
+	^ nil
+]
+
+{ #category : #accessing }
+MPinCommand >> updater [
+	"Answer the updater for --package Name or --package Name@ref."
+
+	| updater package |
+	updater := MPinUpdater resolver: self resolver.
+	package := (self optionAt: '--package') ifNil: [ ^ updater ].
+	updater projectName: (package copyUpTo: $@).
+	(package includes: $@) ifTrue: [ updater ref: (package copyAfter: $@) ].
+	^ updater
 ]

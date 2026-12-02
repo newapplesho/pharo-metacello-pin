@@ -1,6 +1,7 @@
 "
-I am one locked baseline in a lock file: a project name, the repository description pinned
-to a commit, the ref it was resolved from and the project that required it.
+I am one locked baseline: the project name, the repository description, the commit SHA
+it is locked at, the ref that SHA was resolved from (`pinned` if the description already
+named a SHA), and the project that required it (nil for the root project).
 "
 Class {
 	#name : #MPinLockEntry,
@@ -55,8 +56,7 @@ MPinLockEntry >> print: aCommand on: aStream [
 
 { #category : #printing }
 MPinLockEntry >> printRepositoryOn: aStream [
-	"Print my repository: line, with the original ref and the baseline that required me as a
-	comment."
+	"Print my repository: line, commented with the original ref and the requiring baseline."
 
 	aStream
 		tab;

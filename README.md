@@ -1,12 +1,13 @@
 # pharo-metacello-pin
 
-A library and CLI that pins the dependencies in Pharo Metacello baselines to commit SHAs.
+Pin the dependencies of your Pharo Metacello baselines to commit SHAs, and keep them up to
+date.
 
-## The problem
+## Why
 
-A Metacello baseline names each dependency by branch or tag, or by nothing at all, which
-means the default branch. For example, `BaselineOfAWS` in
-[aws-sdk-smalltalk](https://github.com/newapplesho/aws-sdk-smalltalk):
+Metacello baselines usually point at a branch or a tag, or at nothing, which means the
+default branch. Here is `BaselineOfAWS` from
+[aws-sdk-smalltalk v2.1.0](https://github.com/newapplesho/aws-sdk-smalltalk/blob/v2.1.0/src/BaselineOfAWS/BaselineOfAWS.class.st):
 
 ```smalltalk
 spec
@@ -18,16 +19,14 @@ spec baseline: 'XMLParser' with: [
 		'github://pharo-contributions/XML-XMLParser:master/src' ].
 ```
 
-A branch moves with every push, and a tag can be moved or deleted. The same baseline can
-therefore load different code on different days. Builds are hard to reproduce, and a bad
-push upstream (a mistake, or a compromised account) ends up in your image even though you
-changed nothing. The baselines of your dependencies have the same problem, and you cannot
-edit them.
+Branches move with every push, and tags can be moved or deleted. Load this baseline today
+and next month and you may get different code. A bad push upstream, whether a mistake or a
+compromised account, lands in your image although you changed nothing. Your dependencies'
+baselines have the same problem, and you can't edit those.
 
-## The solution
-
-`metacello-pin` rewrites each reference to the commit SHA it points at now, and keeps the
-original ref as a comment:
+The part after the `:` in a repository string (`master` above) is the ref. A repository
+string whose ref is a full 40-character commit SHA is pinned. `metacello-pin` replaces
+each ref with the SHA of the commit it points to now and keeps the old ref as a comment:
 
 ```smalltalk
 spec
@@ -39,34 +38,60 @@ spec baseline: 'XMLParser' with: [
 		'github://pharo-contributions/XML-XMLParser:26a888381174c154b02e908f27d9d5eead3d04ec/src' "master" ].
 ```
 
-`metacello-pin` replaces only the string, so the rest of the method keeps its formatting.
+Only the string changes; the rest of the method keeps its formatting. aws-sdk-smalltalk
+has used this form since
+[v2.1.1](https://github.com/newapplesho/aws-sdk-smalltalk/blob/v2.1.1/src/BaselineOfAWS/BaselineOfAWS.class.st).
 
-`pin` cannot change the baselines of your dependencies, which name their own dependencies
-by branch or tag. For those, `metacello-pin lock` writes a Metacello script. The script
-locks every project in the dependency tree at a commit SHA, then loads them.
+The tool has five commands:
 
-`metacello-pin check` exits with status 1 if any reference is not pinned, so you can run it
-in CI.
+| Command | What it does |
+|---|---|
+| `check` | Lists the references (each `spec repository: '...'` string) and exits with status 1 if one isn't pinned. Meant for CI. |
+| `pin` | Rewrites your baselines as above. |
+| `lock` | Pins the whole dependency tree, including your dependencies' dependencies, by writing a Metacello script, the lock script. |
+| `outdated` | Lists newer versions of your pins. |
+| `update` | Moves pins to newer versions, much like `uv lock --upgrade` in Python. |
 
 ### pin or lock?
 
-| | `pin` | `lock` |
+`pin` edits your `BaselineOf*` sources, so everyone who loads your project gets the same
+versions. It can only reach the dependencies your baseline names directly. `lock` leaves
+the sources alone and writes a script that locks the whole tree, but only in an image
+where someone evaluates that script.
+
+Which one you want depends on whether other projects load yours.
+
+**Applications** (nothing else depends on your baseline): use both. Nobody else loads your
+baseline, so your pins can't clash with anyone's, and `lock` takes care of the rest of the
+tree. Run `check` in CI.
+
+**Libraries**: run `lock` in your CI and don't pin the published baseline. Metacello
+can't tell which of two SHAs is newer, so two different descriptions of the same project
+count as a conflict. If your library pins NeoJSON at one commit and another library in the
+same application names a different commit, or `master`, loading the second one signals
+`MetacelloConflictingProjectError` (see [docs/verification.md](docs/verification.md#lock)),
+and the application has to pick a side with `onConflict:`. Leave the choice of versions to
+the application at the end of the chain. When the application runs `lock`, references it
+has already pinned keep their SHAs.
+
+### What it understands
+
+| In a baseline | `check`, `pin`, `outdated`, `update` | `lock` |
 |---|---|---|
-| What it changes | Your `BaselineOf*` sources, in place | Nothing; it writes a separate script |
-| Which dependencies | The ones your baseline names directly | The whole tree, dependencies of dependencies included |
-| Who gets the fixed versions | Everyone who loads your project | Only an image where the script is evaluated |
-| To update | Edit the SHA, or set the ref back and pin again | Run `lock` again |
+| `spec baseline: 'X' with: [ spec repository: 'github://...' ]` | Yes | Locks it and follows its baseline |
+| `spec package: 'X' with: [ spec repository: 'github://...' ]` | Yes | Warns if it isn't pinned: Metacello can't lock a package, so pin it in the baseline that names it |
+| References in `spec for: #gemstone do: [ ... ]` and other platform blocks | Yes; `check` shows the platform, e.g. `(for #gemstone)` | Locks those for the platform of the image running `lock` (`#pharo`, `#'pharo13.x'`, ...) and lists the rest as skipped |
+| Repositories other than `github://`, and `spec project:` | Reported as `unsupported` | Reported as a warning |
 
-Use `pin` for a library: people who load it get the same direct dependencies you tested.
-Use `lock` where you build an image yourself, such as CI or an application, to fix every
-dependency in the tree. The two work together: `lock` reuses the SHAs that `pin` wrote.
+Baselines can be in Tonel or FileTree (the two formats Pharo uses to store code in Git),
+both on disk and in the dependencies `lock` downloads. For a FileTree dependency, `lock` reads every instance method of the baseline
+class, since some baselines (Seaside's, for one) spread their specs over many methods.
 
-The lock script loads each dependency's default group, even when your baseline asks for
-fewer packages with `loads:` (see [ROADMAP.md](ROADMAP.md)).
+Because the platform comes from the running image, run `lock` on the Pharo version you
+build for. The lock script also loads each dependency's default group, even if your
+baseline asks for less with `loads:`.
 
 ## Install
-
-Load it with Metacello:
 
 ```smalltalk
 Metacello new
@@ -75,30 +100,78 @@ Metacello new
 	load.
 ```
 
-The baseline has four groups: `Core` (the core and the CLI), `GUI`, `Tests` and `default`
-(everything).
+Groups: `Core` (core and CLI), `GUI`, `Tests`, and `default`, which has all of them.
 
 ## CLI
 
+Run these with an image that has metacello-pin loaded. `src` is the directory that holds
+your `BaselineOf*` package.
+
 ```sh
-./pharo Pharo.image metacello-pin check src   # list references; exit 1 if any is unpinned
-./pharo Pharo.image metacello-pin pin src     # rewrite BaselineOf*/*.class.st in place
+./pharo Pharo.image metacello-pin check src      # exit 1 if a reference isn't pinned
+./pharo Pharo.image metacello-pin pin src        # replace refs with SHAs in the BaselineOf* files
 ./pharo Pharo.image metacello-pin lock src --output metacello.lock.st
+./pharo Pharo.image metacello-pin outdated src   # exit 1 if a newer version exists
+./pharo Pharo.image metacello-pin update src     # move every pin to its newest version
+./pharo Pharo.image metacello-pin update src --package NeoYAML          # just NeoYAML
+./pharo Pharo.image metacello-pin update src --package NeoYAML@v0.1.4   # to that version
 ```
 
-Set `GITHUB_TOKEN` to avoid the GitHub API rate limit.
+Set `GITHUB_TOKEN` to get a higher GitHub API rate limit.
+
+## Keeping pins up to date
+
+`outdated` and `update` work from the comment that `pin` leaves after each SHA:
+
+| Comment | A newer version is | Example |
+|---|---|---|
+| A version tag, like `"v1.2.0"` or `"1.2"` | A tag with a higher number | `v0.1.3 -> v0.1.5 (ee7e23c), v0.1.4 (9e4910f)` |
+| A branch, like `"master"` | A new commit on the branch | `main -> main moved to 1a2b3c4` |
+| None | Unknown; the status is `no ref` | |
+
+`outdated` doesn't change anything. It exits with status 1 when something is out of date,
+which makes it easy to run on a schedule in CI:
+
+```console
+$ ./pharo Pharo.image metacello-pin outdated src
+[outdated] BaselineOfDemo>>baseline: GoogleCloud github://newapplesho/google-cloud-smalltalk:2edbfd56553373665b2796ddc333b43e743f8c8e/src
+    v0.0.5 -> v0.0.8 (4fd9136), v0.0.7 (ba1babe), v0.0.6 (8ab235b)
+[outdated] BaselineOfDemo>>baseline: NeoYAML github://newapplesho/NeoYAML:67e83f6eaacc99557c8193b6169571da0a28e045/src
+    v0.1.3 -> v0.1.5 (ee7e23c), v0.1.4 (9e4910f)
+[up to date] BaselineOfDemo>>baseline: NeoJSON github://svenvc/NeoJSON:11e274dd96dc9636cab90929937b7cd09719de7c/repository
+    master has no new commits
+2 outdated, 0 failed baseline reference(s)
+```
+
+`update` rewrites the SHA and the comment together:
+
+```smalltalk
+"before"
+spec repository: 'github://newapplesho/NeoYAML:67e83f6eaacc99557c8193b6169571da0a28e045/src' "v0.1.3" ].
+"after metacello-pin update src --package NeoYAML"
+spec repository: 'github://newapplesho/NeoYAML:ee7e23c59c8d45ddadcfa0968befa31f92c3726c/src' "v0.1.5" ].
+```
+
+- With `--package Name`, only that baseline moves. `--package Name@ref` moves it to any tag
+  or branch, older ones included.
+- Pre-release tags such as `v1.0.0-rc1` are never picked automatically; ask for them with
+  `--package Name@v1.0.0-rc1`.
+- If a pinned tag now points to a different commit, `outdated` prints
+  `WARNING: a tag moved`. Tags aren't supposed to move, so treat it as a possible mistake
+  or attack upstream. `update` won't follow it unless you name the tag.
+- After updating, review the diff, run your tests, and run `lock` again.
 
 ## Lock file
 
-The file that `lock` writes is Smalltalk code: Metacello statements that lock and load each
-dependency. No tool reads it; you run it in Pharo with `CodeImporter evaluateFileNamed:`.
-This is the output for aws-sdk-smalltalk, shortened:
+`lock` writes Smalltalk: Metacello statements that you evaluate with
+`CodeImporter evaluateFileNamed:`. Here is the output for aws-sdk-smalltalk v2.1.0,
+shortened:
 
 ```smalltalk
 "Generated by metacello-pin. Do not edit by hand.
  Evaluate this script, then load the project as usual."
 
-"WARNING: not locked: BaselineOfAWS>>baseline: Cryptography (repository scheme not supported: http://smalltalkhub.com/mc/Cryptography/Cryptography/main)"
+"Skipped, for another platform: BaselineOfAWS>>baseline: Cryptography (for #'pharo3.x')"
 
 "1. Lock every baseline at its commit."
 
@@ -117,56 +190,118 @@ Metacello new
 ...
 ```
 
-- The file starts with a header comment. A `WARNING` comment follows for each dependency
-  that `lock` could not lock, here a smalltalkhub repository. The script does not fix
-  those dependencies, so Metacello loads them from wherever their baselines point.
-- Section 1 locks every baseline in the dependency tree. Section 2 loads the same
-  baselines, each dependency before the projects that need it.
-- Each statement gives the baseline name and its repository, with the ref replaced by a
-  commit SHA. The comment after it shows the original ref and the baseline that required
-  it. `root` means your own baseline, and `pinned` means the reference was already a SHA.
+The header is followed by a `WARNING` for each dependency that couldn't be locked (one on
+smalltalkhub, say), which Metacello will load from wherever its baseline points, and a
+`Skipped` line for each reference meant for another platform. Section 1 locks every
+baseline in the tree; section 2 loads them, dependencies first. The comment after each
+repository gives the original ref and which baseline asked for it: `root` is your own baseline, and
+`pinned` means the ref was already a SHA.
 
-The script also loads the baselines, because Metacello skips a locked project that has not
-been loaded yet. Evaluate the script, then load your project as usual. In the example
-below, replace `MyProject` and its repository with your own:
+The script loads as well as locks because Metacello ignores a locked project that isn't
+loaded yet. Evaluate it, then load your project as usual (replace `MyProject` and its
+repository):
 
 ```smalltalk
 CodeImporter evaluateFileNamed: 'metacello.lock.st'.
 Metacello new baseline: 'MyProject'; repository: 'github://me/my-project/src'; load.
 ```
 
-Loading your project does not replace the locked versions, even when a dependency asks
-for another version of a locked project (see
-[docs/verification.md](docs/verification.md#lock)).
+The locked versions stay, even when a dependency asks for another version of a locked
+project ([docs/verification.md](docs/verification.md#lock)).
 
 ## GUI
 
-Open it from the World menu (Library > Metacello Pin) or with `MPinPresenter new open`.
+Open it from the World menu (Library > Metacello Pin), or evaluate `MPinPresenter new open`.
 
-- The left side lists every `BaselineOf*` class in the image. You can filter the list.
-- The right side shows the repository references of the selected baseline, each with its
-  status, such as `unpinned`, `pinned` or `unsupported`. The line under the table counts
-  them by status and says what to do next. If the baseline has no `repository:`
-  reference, the line says so.
-- The Pin button recompiles the baseline in the image. Commit the change with Iceberg
-  afterwards.
-- The Lock button shows the lock script for the selected baseline's dependency tree in
-  the pane below. It does not write a file. The label above the script says whether it has
-  been saved, and the Save... button writes it to a file that you choose.
-- Pin is enabled only when the selected baseline has a reference to pin, and Lock only
-  when it has at least one reference.
+![The Metacello Pin window with a baseline selected](docs/images/gui-baseline.png)
 
-## Development
+Pick a baseline on the left (the list can be filtered) to see its repository references
+and their status on the right. The line under the table sums them up and suggests the
+next step.
 
-[docs/development.md](docs/development.md) describes the local setup (`make setup`, `load`,
-`test`), how to follow the code in the debugger, and the CI.
+- **Pin** recompiles the baseline in the image. Commit the change with Iceberg, Pharo's Git
+  tool.
+- **Lock** shows the lock script for the selected baseline below the table, and
+  **Save...** writes it to a file.
+
+### Updating pins in the GUI
+
+**Outdated** asks GitHub for newer versions. They appear in the Note column, newest first,
+and the first outdated row is selected.
+
+![After Outdated: NeoYAML is selected and v0.1.4 is chosen in the Move to list](docs/images/gui-outdated.png)
+
+Choose a version in the Move to list (it doesn't have to be the newest) and press
+**Update**. The baseline is recompiled and checked again:
+
+![After Update: NeoYAML is at v0.1.4, and v0.1.5 is still offered](docs/images/gui-updated.png)
+
+As with Pin, commit the change with Iceberg, and press Lock again if you keep a lock
+script. `make screenshots` retakes these pictures
+([docs/development.md](docs/development.md#screenshots)).
+
+## Playground
+
+Everything the CLI and the GUI do is available from a Playground. First choose where the
+baselines come from:
+
+```smalltalk
+"Classes loaded in the image, as in the GUI. Commit the changes with Iceberg."
+project := MPinImageProject on: BaselineOfMyProject.
+
+"Or Tonel / FileTree files in a directory, as in the CLI."
+project := MPinDirectoryProject on: '/path/to/my-project/src' asFileReference.
+
+resolver := MPinGitHubResolver new.      "uses GITHUB_TOKEN when it is set"
+```
+
+Then select any of these lines and Print it or Inspect it. Each answers (returns) the
+references with their status:
+
+```smalltalk
+project occurrences.                              "check"
+project pinWith: resolver.                        "pin"
+project outdatedWith: resolver.                   "outdated"
+project updateWith: (MPinUpdater resolver: resolver).   "update"
+project updateWith: ((MPinUpdater resolver: resolver)   "update --package NeoYAML@v0.1.4"
+	projectName: 'NeoYAML';
+	ref: 'v0.1.4';
+	yourself).
+```
+
+`lockWith:` answers an `MPinLockfile`:
+
+```smalltalk
+(project lockWith: resolver) script.
+(project lockWith: resolver) writeTo: 'metacello.lock.st' asFileReference.
+```
+
+After `outdatedWith:`, send `note` to a reference to see its newer versions. `pinWith:`
+and `updateWith:` write immediately and there is no undo, so review the change in Iceberg
+or with `git diff`. Like the GUI, the Playground is busy until GitHub answers.
+
+## Security
+
+`metacello-pin` writes code that you will run, and some of it comes from GitHub and from
+other projects' baselines. Review the lock script and the diffs from `pin` and `update`
+before you evaluate or merge them: a pin records whatever the ref pointed to at that
+moment. A pinned SHA gives you the same code every time; whether that code is safe is a
+separate question.
+
+`GITHUB_TOKEN` needs read access only and is sent to `api.github.com` and nowhere else.
+Prefer the environment variable to `MPinGitHubResolver>>token:`, because a token set in
+the image is saved with it.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
+- [docs/development.md](docs/development.md): local setup, debugging, CI
 - [docs/architecture.md](docs/architecture.md): how the code is organized, with diagrams
-- [docs/security.md](docs/security.md): trust boundaries and countermeasures
-- [docs/verification.md](docs/verification.md): what was checked by hand, and what was not
-- [ROADMAP.md](ROADMAP.md): what is done and what is planned
+- [docs/verification.md](docs/verification.md): what we checked by hand, and what we haven't
+- [ROADMAP.md](ROADMAP.md): done and planned
+- [CONTRIBUTING.md](CONTRIBUTING.md): reporting bugs and sending pull requests
+- [SECURITY.md](SECURITY.md): reporting a vulnerability
 
 ## License
 

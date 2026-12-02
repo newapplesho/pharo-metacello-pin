@@ -1,7 +1,7 @@
 "Run Pharo's lint rules (Renraku, the same critiques the System Browser shows under the
  code) on the classes of this project, and print one line per finding.
  Run from the repository root with: make lint
- project is the baseline name: the script checks BaselineOf<project> and every package
+ project (below) is the baseline name without BaselineOf: the script checks BaselineOf<project> and every package
  whose name starts with it.
 
  The rules in ignored below do not fit this project and are skipped for every class.

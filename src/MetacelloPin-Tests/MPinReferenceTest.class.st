@@ -1,5 +1,5 @@
 "
-I test how `MPinReference` splits a repository description into its parts, and which
+I test how `MPinReference` splits a repository description into parts and which
 descriptions it accepts.
 "
 Class {

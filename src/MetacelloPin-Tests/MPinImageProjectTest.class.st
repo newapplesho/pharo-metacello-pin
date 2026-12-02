@@ -1,6 +1,6 @@
 "
-I test `MPinImageProject` on an anonymous `BaselineOf` subclass, so that pinning never
-changes a real class in the image.
+I test `MPinImageProject` on an anonymous `BaselineOf` subclass, leaving the real
+classes in the image untouched.
 "
 Class {
 	#name : #MPinImageProjectTest,

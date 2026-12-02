@@ -1,104 +1,89 @@
 # Roadmap
 
-This page lists what `pharo-metacello-pin` does and what it does not do yet. A checked item
-is covered by the tests in `src/MetacelloPin-Tests`, or we checked it by hand.
-[docs/verification.md](docs/verification.md) lists the checks by hand, and what we have not
-checked yet.
+Checked items are covered by tests in `src/MetacelloPin-Tests` or were tried by hand
+([docs/verification.md](docs/verification.md)).
 
 ## Core
-- [x] Parse repository descriptions such as `github://owner/project:ref/path`
-      (`MPinReference`). Descriptions with characters outside `[A-Za-z0-9._-]` are rejected.
-- [x] Treat everything from the network as untrusted (`docs/security.md`): parse Tonel
-      without creating classes, accept only SHAs from the API, escape `"` in generated
-      comments, never follow a redirect with the token, and stop `lock` after 500
-      baselines.
-- [x] Find each `spec repository: '...'` by parsing the method (`RBParser`), and take the
-      project name from the enclosing `spec baseline: 'Name' with: [ ... ]`
+- [x] Parse repository descriptions like `github://owner/project:ref/path` (`MPinReference`),
+      rejecting characters outside `[A-Za-z0-9._-]`.
+- [x] Treat everything from the network as untrusted (`MPinSecurityTest`).
+- [x] Find each `spec repository: '...'` by parsing the method with `RBParser`, and take
+      the project name from the enclosing `spec baseline: 'Name' with: [ ... ]`
       (`MPinScanner`).
-- [x] Treat a reference as pinned only if its ref is a full 40-character commit SHA.
-- [x] Get the commit SHA of a branch, a tag, or the default branch (when there is no ref)
-      from the GitHub REST API, using `GITHUB_TOKEN` when it is set (`MPinGitHubResolver`).
-- [x] Replace only the string, found by its position in the parsed method, and keep the
-      original ref as a comment, e.g. `'github://o/p:<sha>/src' "v1.2.0"`. Running `pin`
-      again changes nothing (`MPinPinner`).
+- [x] Count a reference as pinned when its ref is a full 40-character commit SHA.
+- [x] Resolve a branch, a tag or the default branch to a commit through the GitHub REST
+      API, with `GITHUB_TOKEN` if set (`MPinGitHubResolver`).
+- [x] Replace just the string and keep the old ref as a comment
+      (`'github://o/p:<sha>/src' "v1.2.0"`). Pinning twice changes nothing (`MPinPinner`).
 
-## pin: rewriting baselines
-- [x] Tonel files on disk: every `BaselineOf*.class.st` below a directory
-      (`MPinTonelProject`).
-- [x] Classes loaded in the image: `pin` recompiles each changed method in its protocol
-      (`MPinImageProject`).
+## pin
+- [x] Tonel files: every `BaselineOf*.class.st` under a directory (`MPinDirectoryProject`).
+- [x] FileTree files: every instance method of a `BaselineOf*.class` directory, keeping the
+      protocol line.
+- [x] Classes in the image, recompiled in their protocol (`MPinImageProject`).
 
-## lock: the whole dependency tree
-- [x] Walk the dependency tree breadth-first: get each dependency's SHA, download its
-      `BaselineOf<Name>` Tonel source at that SHA from `raw.githubusercontent.com`, and scan
-      it for further dependencies (`MPinLocker`).
-- [x] When two baselines ask for the same project, keep the first SHA (the one closest to
-      the root) and report a different SHA as a `conflict:` warning.
-- [x] Write a Metacello script that first locks every project, then loads them,
-      dependencies first (`MPinLockfile`). Metacello skips a project that is only locked,
-      so the script needs both steps.
+## lock
+- [x] Walk the dependency tree breadth-first, reading each dependency's baseline at its
+      pinned SHA (`MPinLocker`).
+- [x] FileTree dependencies, with all their baseline methods (tried on Seaside).
+- [x] Skip references for other platforms and list them in the script.
+- [x] When two baselines want different SHAs of a project, keep the one closest to the root
+      and warn about the other.
+- [x] Lock everything first, then load, dependencies first (`MPinLockfile`).
 
 ## Interfaces
-- [x] CLI: `metacello-pin check|pin|lock [dir] [--output file]` (`MPinCommand`, entry
-      points `MPinCommandLineHandler` on Pharo 12/13 and `MPinClapCommand` on Pharo 14).
-      `check` exits with status 1 when a reference is not pinned.
-- [x] CI: smalltalkCI on Pharo 12, 13 and 14, and a CLI smoke test on Pharo 13 and 14
-      (docs/development.md).
-- [x] GUI: a Spec2 window with Refresh, Pin, Lock and Save... buttons, opened from the
-      World menu (`Library > Metacello Pin`, `MPinPresenter`).
-- [x] Pharo 12.0, 13.1 and 14.0.
+- [x] CLI (`MPinCommand`; `MPinCommandLineHandler` on Pharo 12/13, `MPinClapCommand` on
+      14/15).
+- [x] GUI (`MPinPresenter`, World menu > Library > Metacello Pin).
+- [x] Playground, through `MPinProject`.
+- [x] Pharo 12.0, 13.1, 14.0 and 15.0, tested in CI.
 
 ## Repository kinds
-- [ ] `gitlab://` and `bitbucket://`. `metacello-pin` parses them but reports them as
-      `unsupported`.
+- [ ] `gitlab://` and `bitbucket://` (parsed, but reported as `unsupported`).
 
 ## Spec forms
-- [ ] `spec package: 'X' with: [ spec repository: ... ]`. `metacello-pin` reports it as
-      `unsupported`.
-- [ ] Platform blocks (`spec for: #gemstone do: [...]`). `metacello-pin` scans them like
-      `#common` and does not filter by platform. As a result, `lock` also locks a
-      dependency that only GemStone needs, and the lock script loads it on Pharo
-      (`scripts/walkthrough-lock.st` shows this).
+- [x] `spec package: 'X' with: [ spec repository: ... ]`. `lock` warns when one isn't
+      pinned, since Metacello can't lock packages.
+- [x] Platform blocks (`spec for: #gemstone do: [...]`).
+- [ ] `lock --platform`, to lock for a different Pharo version than the one running it.
+- [ ] `spec project: 'X' with: [ spec className: 'ConfigurationOfX'; ... ]`.
+- [ ] Specs in methods outside the baseline class, such as a superclass.
 
-## Remote baselines (lock)
-- [ ] Dependencies in private repositories. `lock` sends `GITHUB_TOKEN` only to the GitHub
-      API, not to `raw.githubusercontent.com`. With a token, `lock` gets the SHA of a
-      private dependency but cannot download its baseline, so it does not lock the
-      dependency's own dependencies. The warning then says "only Tonel layout is
-      supported", which is misleading.
-- [ ] Dependencies stored in the FileTree layout (`BaselineOfX.package/.../baseline..st`).
-      `lock` does not lock their own dependencies, and prints a warning instead.
-- [ ] Find a dependency's source directory from its `.properties` or `.project` file,
-      instead of relying on the path in the repository description.
-- [ ] More choices when two baselines ask for different SHAs of the same project: prefer
-      the newest, or fail (`--strict`).
+## lock: remote baselines
+- [ ] Dependencies in private repositories. `lock` can resolve their SHAs with a token but
+      can't download their baselines, so it stops there with a warning.
+- [ ] Lock only what the groups loaded by the root need. Today every named project is
+      considered, which on Seaside means warnings about adaptors Pharo never loads.
+- [ ] Find a dependency's source directory from its `.properties` or `.project` file.
+- [ ] Other ways to settle conflicting SHAs: prefer the newest, or fail (`--strict`).
+
+## Keeping pins up to date
+- [x] `outdated`: newer version tags (`MPinVersion`) or new commits on a branch.
+- [x] `update [--package Name[@ref]]` (`MPinUpdater`).
+- [x] Warn about a pinned tag that moved, and only follow it on request.
+- [x] Outdated and Update in the GUI.
+- [ ] Update policies, such as staying on the same major version.
+- [ ] Offer pre-release tags (`v1.0.0-rc1`) in `outdated`.
+- [ ] `update` and `lock` in one step.
+- [ ] A scheduled GitHub Actions workflow that runs `outdated`, or runs `update` and opens
+      a pull request.
 
 ## Pinning
-- [ ] `--update`: move each pin to the latest tag.
-- [ ] Put the matching tag in the comment when the ref is a branch or already a SHA. The
-      comment is currently the branch name, or nothing for an existing pin.
-- [ ] Short SHAs (`:abc1234`): treat them as pinned, or expand them to full SHAs.
-- [ ] A verify mode that checks whether the ref in each comment still points to the
-      pinned SHA.
-- [ ] `--diff` or a dry run for `pin`, to show the changes without writing them.
+- [ ] Use the matching tag as the comment when pinning a branch or an existing SHA.
+- [ ] Short SHAs (`:abc1234`): accept them as pinned, or expand them.
+- [ ] A dry run (`pin --diff`).
 
 ## Lock file
-- [ ] Load only what the root needs. The script loads each dependency's default group,
-      even when the baseline that requires it uses `loads:`.
+- [ ] Load only what the root needs; the script loads each dependency's default group
+      even when the baseline uses `loads:`.
 
 ## GUI
-- [ ] Call GitHub in a background process and show progress. The window currently stops
-      responding until the calls finish.
+- [ ] Talk to GitHub in the background with progress; the window freezes until it's done.
 - [ ] Pin only the selected rows.
-- [ ] Save the lock script into the Iceberg repository of the baseline.
-- [ ] Show the changes before recompiling.
-
-## Security (see docs/security.md and docs/development.md)
-- [ ] Download Pharo in `make setup` / CI from a pinned URL with a checksum instead of
-      `curl https://get.pharo.org/... | bash`.
-- [x] Write the lock file through a temporary file (`MPinLockfile>>writeTo:`), in the CLI
-      and the GUI.
+- [ ] Save the lock script into the baseline's Iceberg repository.
+- [x] README screenshots (`make screenshots`).
+- [ ] Preview changes before recompiling.
 
 ## Project
-- [ ] A reusable GitHub Action (`uses: .../metacello-pin@<sha>`), so that other projects
-      can run `metacello-pin check` without a Makefile.
+- [ ] A reusable GitHub Action, so other projects can run `metacello-pin check` without a
+      Makefile.

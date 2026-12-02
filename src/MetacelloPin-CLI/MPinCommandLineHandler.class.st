@@ -1,6 +1,6 @@
 "
-I am the `metacello-pin` command line entry point on Pharo 12 and 13. I pass the arguments to
-`MPinCommand`, which runs the command and lists the usage.
+I am the `metacello-pin` entry point on Pharo 12 and 13 and hand the arguments to
+`MPinCommand`.
 "
 Class {
 	#name : #MPinCommandLineHandler,
@@ -22,9 +22,9 @@ MPinCommandLineHandler class >> description [
 
 { #category : #'handler selection' }
 MPinCommandLineHandler class >> priority [
-	"STCommandLineHandler also claims any argument ending in .st, such as the file after
-	--output. My higher priority makes Pharo choose me instead. Pharo considers me only when
-	the command line starts with my command name."
+	"STCommandLineHandler also claims arguments ending in .st, such as the --output file;
+	the higher priority beats it. Pharo asks me only when the command line starts with my
+	command name."
 
 	^ 1
 ]

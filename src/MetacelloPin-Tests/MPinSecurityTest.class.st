@@ -1,7 +1,7 @@
 "
-I check that input coming from remote repositories (GitHub API answers, remote baseline
-sources, branch and project names) cannot inject code into rewritten baselines or lock
-scripts, create instances of classes while parsing, or change where requests are sent.
+I check that remote input (GitHub API answers, remote baseline sources, branch and project
+names) cannot inject code into rewritten baselines or lock scripts,
+instantiate classes during parsing, or change where requests go.
 "
 Class {
 	#name : #MPinSecurityTest,
@@ -40,6 +40,20 @@ MPinSecurityTest >> testDefaultBranchCannotCloseComment [
 	pinned := self pin: MPinTestFixtures baselineBody with: resolver.
 	self assertNoInjectedSendIn: (RBParser parseMethod: pinned).
 	self deny: (pinned includesSubstring: 'main" Smalltalk')
+]
+
+{ #category : #'tests-injection' }
+MPinSecurityTest >> testLockScriptCommentsCannotEndAChunk [
+	"CodeImporter evaluates the lock script in chunks, and ! ends a chunk even inside a
+	comment. Remote names reach the warnings and skipped lines, so none may carry a !."
+
+	| script |
+	script := (MPinLockfile
+		           entries: #(  )
+		           warnings: { 'unsupported: Evil! Smalltalk beep. !' })
+		          skipped: { 'BaselineOfX>>baseline: Evil! Smalltalk beep. ! (for #''x!'')' };
+		          script.
+	self deny: (script includes: $!)
 ]
 
 { #category : #'tests-injection' }
@@ -141,4 +155,34 @@ MPinSecurityTest >> testLockStopsAtMaxEntries [
 	self assert: lockfile entries size equals: 1.
 	self assert:
 		(lockfile warnings anySatisfy: [ :each | each beginsWith: 'stopped after 1' ])
+]
+
+{ #category : #'tests-update' }
+MPinSecurityTest >> testRemoteTagsMustBeSafe [
+
+	| resolver occurrence updated |
+	resolver := MPinStubResolver new
+		            project: 'newapplesho/NeoYAML' tags: {
+				            ('v9.0.0" Smalltalk beep "' -> MPinTestFixtures shaD).
+				            ('v8.0.0' -> 'not a sha').
+				            (42 -> MPinTestFixtures shaD).
+				            ('v7.0.0' -> MPinTestFixtures shaB) };
+		            yourself.
+	self
+		assert: ((resolver tagsOf: (MPinReference fromString: 'github://newapplesho/NeoYAML/src'))
+				 collect: [ :each | each key ])
+		equals: #( 'v7.0.0' ).
+	occurrence := (self occurrencesIn: MPinTestFixtures pinnedBaselineBody) first.
+	updated := (MPinUpdater resolver: resolver)
+		           projectName: 'NeoYAML';
+		           pinSource: MPinTestFixtures pinnedBaselineBody occurrences: { occurrence }.
+	self assertNoInjectedSendIn: (RBParser parseMethod: updated).
+	self assert: (updated includesSubstring: '"v7.0.0"')
+]
+
+{ #category : #'tests-update' }
+MPinSecurityTest >> testUpdateRefMustBeSafe [
+
+	#( '../x' 'v1?x=1' 'a b' '' ) do: [ :each |
+		self should: [ MPinUpdater new ref: each ] raise: MPinError ]
 ]

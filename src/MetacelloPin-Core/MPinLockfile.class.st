@@ -1,11 +1,11 @@
 "
-I am the result of locking a dependency tree: the locked entries, in load order
-(dependencies first), plus warnings for what could not be locked.
+I am the result of locking a dependency tree: the entries in load order, warnings about
+what could not be locked, and the references skipped for other platforms.
 
-I print myself as a Metacello script in two steps: lock every entry, then load every entry,
-dependencies first. The script needs both steps. Metacello skips a locked project that is
-not loaded yet when another project requires it, so the script loads the entries itself.
-Without the lock, a later load that asks for another version stops with
+My script locks every entry, then loads them, dependencies first. Both steps are needed.
+With locks only, when a project requires a locked project that is not loaded yet,
+Metacello prints `Project is locked, skipping.` and does not load it. With loads only, a
+later load that asks for another version of a loaded project stops with
 `MetacelloConflictingProjectError`. Evaluate the script, then load the project as usual.
 "
 Class {
@@ -13,7 +13,8 @@ Class {
 	#superclass : #Object,
 	#instVars : [
 		'entries',
-		'warnings'
+		'warnings',
+		'skipped'
 	],
 	#category : #'MetacelloPin-Core'
 }
@@ -51,6 +52,10 @@ MPinLockfile >> script [
 					  stream
 						  lf;
 						  nextPutAll: (MPinOccurrence commentFor: 'WARNING: ' , each) ].
+			  self skipped do: [ :each |
+					  stream
+						  lf;
+						  nextPutAll: (MPinOccurrence commentFor: 'Skipped, for another platform: ' , each) ].
 			  self print: #lock title: '1. Lock every baseline at its commit.' on: stream.
 			  self print: #load title: '2. Load them, dependencies first.' on: stream ]
 ]
@@ -76,6 +81,18 @@ MPinLockfile >> setEntries: aCollection warnings: aWarningCollection [
 ]
 
 { #category : #accessing }
+MPinLockfile >> skipped [
+
+	^ skipped ifNil: [ #(  ) ]
+]
+
+{ #category : #accessing }
+MPinLockfile >> skipped: aCollection [
+
+	skipped := aCollection
+]
+
+{ #category : #accessing }
 MPinLockfile >> warnings [
 
 	^ warnings
@@ -83,8 +100,8 @@ MPinLockfile >> warnings [
 
 { #category : #writing }
 MPinLockfile >> writeTo: aFile [
-	"Write my script to aFile. I write a temporary file next to aFile first and then move it
-	over aFile, so a failed write never leaves a truncated or empty lock file."
+	"Write through a temporary file next to aFile so that a failed write cannot leave a
+	truncated or empty lock file."
 
 	| temporary |
 	temporary := aFile parent / (aFile basename , '.metacello-pin.tmp').
