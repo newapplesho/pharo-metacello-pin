@@ -122,6 +122,12 @@ the same baseline loaded as a class: `occurrences`, `outdatedWith:`, `updateWith
 NeoYAML at v0.1.4 and then for everything, `lockWith:` and `writeTo:`. They gave the same
 versions as the CLI, and the written script started with the same header.
 
+On Pharo 14.0 we compiled the same baseline into the image as `BaselineOfDemo` and printed
+the shortcuts against GitHub. `(MPinImageProject on: BaselineOfDemo) outdated` printed the
+same lines as the CLI, with `v0.1.3 -> v0.1.5 (ee7e23c), v0.1.4 (9e4910f)` under NeoYAML.
+`updatePackage: 'NeoYAML'` moved only NeoYAML, and `outdated` then printed
+`v0.1.5 is the newest version` for it. The image was not saved.
+
 We have not yet seen a tag actually move on GitHub; `MPinUpdateTest` covers that case with
 a stub.
 

@@ -140,10 +140,12 @@ MPinCommand >> project [
 
 { #category : #printing }
 MPinCommand >> report: aCollection [
+	"MPinReport prints the same lines for project outdated and the other Playground
+	shortcuts."
 
-	aCollection do: [ :each |
-			self printLine: each printString.
-			each note ifNotEmpty: [ :note | self printLine: '    ' , note ] ]
+	(String streamContents: [ :stream |
+		 (MPinReport on: aCollection) printReferencesOn: stream ]) lines do: [ :each |
+		self printLine: each ]
 ]
 
 { #category : #accessing }
