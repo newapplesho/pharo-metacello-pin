@@ -141,6 +141,12 @@ with `MPinSafeSTONReader` and sends `GITHUB_TOKEN` to the API when the variable 
 `updateWith: anUpdater`. `pinWith:` and `updateWith:` both go through `rewriteWith:`, the
 only rewriting method the subclasses implement.
 
+For Playground code, `MPinProject` also has shortcuts named after the CLI commands:
+`check`, `pinAll`, `outdated`, `update`, `updatePackage:`, `updatePackage:to:` and `lock`.
+They use `MPinGitHubResolver` unless `resolver:` set another one, and answer an
+`MPinReport`, which prints each reference and its note the way the CLI does. The CLI's
+`report:` prints through `MPinReport` too, so the two outputs can't drift apart.
+
 | Class | Reads | `pin` and `update` write |
 |-------|-------|--------------|
 | `MPinDirectoryProject` | Every `BaselineOf*.class.st` file (Tonel) and every instance method file in a `BaselineOf*.class` directory (FileTree) below a directory | The changed methods in the file (in FileTree, the source after the protocol line), through a temporary file moved over the original |
@@ -292,8 +298,9 @@ and Mid asks for a different Leaf repository than the one in the lock:
 ## Front ends
 
 Users work through the CLI or the GUI, which call the same core classes. Playground code
-can call them too ([README](../README.md#playground)); `MPinProject` (`pinWith:`,
-`outdatedWith:`, `updateWith:`, `lockWith:`) is the public interface.
+can call them too ([README](../README.md#playground)); `MPinProject` is the public
+interface, with shortcuts such as `project outdated` and the `pinWith:`, `outdatedWith:`,
+`updateWith:` and `lockWith:` they call.
 
 ### CLI
 

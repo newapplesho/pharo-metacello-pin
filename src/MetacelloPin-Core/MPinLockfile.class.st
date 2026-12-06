@@ -40,6 +40,13 @@ MPinLockfile >> entryNamed: aString [
 ]
 
 { #category : #printing }
+MPinLockfile >> printOn: aStream [
+	"Print as the lock script, so Print it in a Playground shows the script."
+
+	aStream nextPutAll: self script
+]
+
+{ #category : #printing }
 MPinLockfile >> script [
 
 	^ String streamContents: [ :stream |

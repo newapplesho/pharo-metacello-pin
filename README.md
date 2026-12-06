@@ -251,34 +251,42 @@ project := MPinImageProject on: BaselineOfMyProject.
 
 "Or Tonel / FileTree files in a directory, as in the CLI."
 project := MPinDirectoryProject on: '/path/to/my-project/src' asFileReference.
-
-resolver := MPinGitHubResolver new.      "uses GITHUB_TOKEN when it is set"
 ```
 
-Then select any of these lines and Print it or Inspect it. Each answers (returns) the
-references with their status:
+Then select one of these lines and Print it (Ctrl+P). Each does what the CLI command in
+its comment does and prints the references the same way, without the CLI's summary line.
+`lock` prints the lock script instead of writing it to a file:
 
 ```smalltalk
-project occurrences.                              "check"
-project pinWith: resolver.                        "pin"
-project outdatedWith: resolver.                   "outdated"
-project updateWith: (MPinUpdater resolver: resolver).   "update"
-project updateWith: ((MPinUpdater resolver: resolver)   "update --package NeoYAML@v0.1.4"
-	projectName: 'NeoYAML';
-	ref: 'v0.1.4';
-	yourself).
+project check.                                "check"
+project pinAll.                               "pin"
+project outdated.                             "outdated"
+project update.                               "update"
+project updatePackage: 'NeoYAML'.             "update --package NeoYAML"
+project updatePackage: 'NeoYAML' to: 'v0.1.4'.    "update --package NeoYAML@v0.1.4"
+project lock.                                 "lock"
+project lock writeTo: 'metacello.lock.st' asFileReference.   "lock --output metacello.lock.st"
 ```
 
-`lockWith:` answers an `MPinLockfile`:
+For example, `project outdated` prints:
 
-```smalltalk
-(project lockWith: resolver) script.
-(project lockWith: resolver) writeTo: 'metacello.lock.st' asFileReference.
+```text
+[outdated] BaselineOfDemo>>baseline: NeoYAML github://newapplesho/NeoYAML:67e83f6eaacc99557c8193b6169571da0a28e045/src
+    v0.1.3 -> v0.1.5 (ee7e23c), v0.1.4 (9e4910f)
+[up to date] BaselineOfDemo>>baseline: NeoJSON github://svenvc/NeoJSON:11e274dd96dc9636cab90929937b7cd09719de7c/repository
+    master has no new commits
 ```
 
-After `outdatedWith:`, send `note` to a reference to see its newer versions. `pinWith:`
-and `updateWith:` write immediately and there is no undo, so review the change in Iceberg
-or with `git diff`. Like the GUI, the Playground is busy until GitHub answers.
+Inspect it (Ctrl+I) instead shows the references as objects (`occurrences`). The pin method
+is called `pinAll` because `Object>>pin` already means something else in Pharo.
+
+These ask GitHub with a new `MPinGitHubResolver` each time, which uses `GITHUB_TOKEN` when
+it is set. To use another resolver, send `project resolver: aResolver` first, or call
+`pinWith:`, `outdatedWith:`, `updateWith:` and `lockWith:` directly.
+
+`pinAll`, `update` and `updatePackage:` write immediately and there is no undo, so review
+the change in Iceberg or with `git diff`. Like the GUI, the Playground is busy until GitHub
+answers.
 
 ## Security
 
