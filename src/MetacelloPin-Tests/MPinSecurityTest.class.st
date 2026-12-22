@@ -49,26 +49,59 @@ MPinSecurityTest >> testLockScriptCommentsCannotEndAChunk [
 
 	| script |
 	script := (MPinLockfile
-		           entries: #(  )
-		           warnings: { 'unsupported: Evil! Smalltalk beep. !' })
-		          skipped: { 'BaselineOfX>>baseline: Evil! Smalltalk beep. ! (for #''x!'')' };
-		          script.
+		           baselines: { (MPinBaseline name: 'X' dependencies: {
+						            ((MPinDependency name: 'Evil! Smalltalk beep. !' repository: 'x!')
+							             notLocked: 'unsupported!';
+							             yourself).
+						            ((MPinDependency name: 'Evil! Smalltalk beep. !' repository: 'x')
+							             platforms: (MPinPlatforms blocks: #( #( #'x!' ) ));
+							             yourself) }) }
+		           projects: #(  )) script.
+	self assert: (script includesSubstring: 'unsupported').
+	self assert: (script includesSubstring: 'Skipped').
 	self deny: (script includes: $!)
+]
+
+{ #category : #'tests-injection' }
+MPinSecurityTest >> testLockfileRejectsUnexpectedContent [
+	"Only well-formed names, GitHub URLs and full SHAs are accepted."
+
+	| text |
+	text := (MPinLocker resolver: MPinTestFixtures lockResolver)
+		        lock: (self occurrencesIn: MPinTestFixtures baselineBody).
+	text := text ston.
+	self shouldnt: [ MPinLockfile fromString: text ] raise: MPinError.
+	{
+		('#name : ''AWS''' -> '#name : ''AWS; load. Evil''').
+		('#name : ''AWS''' -> '#name : 42').
+		('#name : ''AWS''' -> '#name : Object { }').
+		('#name : ''GoogleCloud'',' -> '#name : ''Google Cloud'',').
+		('github://newapplesho/aws-sdk-smalltalk' -> 'github://newapplesho/../aws').
+		('github://newapplesho/aws-sdk-smalltalk' -> 'http://example.org/aws').
+		('#commit : ''' , MPinTestFixtures shaA -> '#commit : ''main').
+		('#commit : ''' , MPinTestFixtures shaC
+		 -> ('#commit : ''' , MPinTestFixtures shaD)).
+		('#version : 1' -> '#version : 2').
+		('#directory : ''.''' -> '#directory : 1').
+		('#projects' -> '<<<<<<< HEAD') } do: [ :each |
+			self assert: (text includesSubstring: each key).
+			self
+				should: [
+					MPinLockfile fromString: (text copyReplaceAll: each key with: each value) ]
+				raise: MPinError ]
 ]
 
 { #category : #'tests-injection' }
 MPinSecurityTest >> testLockScriptSanitizesRemoteNames [
 
 	| entry script |
-	entry := MPinLockEntry new
-		         name: 'AWS';
-		         reference:
-			         (MPinReference fromString: 'github://newapplesho/aws-sdk-smalltalk/src');
-		         sha: MPinTestFixtures shaA;
-		         refLabel: 'main';
-		         requiredBy: 'Evil" Smalltalk beep "';
-		         yourself.
-	script := String streamContents: [ :stream | entry print: #lock on: stream ].
+	entry := MPinLockEntry
+		         for: (MPinDependency
+				          name: 'AWS'
+				          repository: 'github://newapplesho/aws-sdk-smalltalk:main/src')
+		         sha: MPinTestFixtures shaA.
+	script := String streamContents: [ :stream |
+		          entry print: #lock requiredBy: 'Evil" Smalltalk beep "' on: stream ].
 	self assertNoInjectedSendIn: (RBParser parseExpression: script)
 ]
 
@@ -85,7 +118,7 @@ MPinSecurityTest >> testNonShaAnswerIsRejected [
 		pinSource: MPinTestFixtures baselineBody
 		occurrences: occurrences.
 	self assert: occurrences first statusString equals: 'error'.
-	self assert: (occurrences first errorMessage includesSubstring: 'not a commit SHA')
+	self assert: (occurrences first note includesSubstring: 'not a commit SHA')
 ]
 
 { #category : #'tests-parsing' }
@@ -148,13 +181,12 @@ MPinSecurityTest >> testUnsafeBaselineNameIsUnsupported [
 { #category : #'tests-locking' }
 MPinSecurityTest >> testLockStopsAtMaxEntries [
 
-	| lockfile |
-	lockfile := (MPinLocker resolver: MPinTestFixtures stubResolver)
-		            maxEntries: 1;
-		            lock: (self occurrencesIn: MPinTestFixtures baselineBody).
-	self assert: lockfile entries size equals: 1.
-	self assert:
-		(lockfile warnings anySatisfy: [ :each | each beginsWith: 'stopped after 1' ])
+	self
+		should: [
+			(MPinLocker resolver: MPinTestFixtures stubResolver)
+				maxEntries: 1;
+				lock: (self occurrencesIn: MPinTestFixtures baselineBody) ]
+		raise: MPinError
 ]
 
 { #category : #'tests-update' }

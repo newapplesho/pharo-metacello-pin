@@ -20,10 +20,14 @@ MPinClapCommand class >> commandSpecification [
 		  addPositional: #words spec: [ :positional |
 				  positional
 					  description:
-						  'check, pin, lock, outdated, update or help, then the directory (default: src)';
+						  'check, pin, lock, load, outdated, update or help, then the directory (default: src)';
 					  multiple: true;
 					  defaultValue: [ :match | #(  ) ] ];
-		  addFlagWithPositional: #output description: 'File written by lock';
+		  addFlag: #locked description: 'Fail if metacello.lock is missing or out of date';
+		  addFlagWithPositional: #output description: 'Lock script written by lock';
+		  addFlagWithPositional: #baseline description: 'Baseline that load loads';
+		  addFlagWithPositional: #lockfile
+		  description: 'Where metacello.lock is, if not in the root of the repository';
 		  addFlagWithPositional: #package
 		  description: 'Baseline that update moves, as Name or Name@ref';
 		  yourself
@@ -34,6 +38,11 @@ MPinClapCommand >> arguments [
 
 	| result |
 	result := OrderedCollection withAll: (self positional: #words).
+	(self hasFlag: #locked) ifTrue: [ result add: '--locked' ].
+	(self hasFlag: #lockfile) ifTrue: [
+		result add: '--lockfile=' , (self positional: #lockfile) ].
+	(self hasFlag: #baseline) ifTrue: [
+		result add: '--baseline=' , (self positional: #baseline) ].
 	(self hasFlag: #output) ifTrue: [
 		result add: '--output=' , (self positional: #output) ].
 	(self hasFlag: #package) ifTrue: [
@@ -44,7 +53,9 @@ MPinClapCommand >> arguments [
 { #category : #execution }
 MPinClapCommand >> execute [
 
-	(MPinCommand arguments: self arguments stdout: self context stdout) run
-		ifNil: [ self exitSuccess ]
-		ifNotNil: [ :message | self exitFailure: message ]
+	| command |
+	command := MPinCommand arguments: self arguments stdout: self context stdout.
+	command run ifNotNil: [ :message | ^ self exitFailure: message ].
+	command shouldSaveImage ifTrue: [ ^ Smalltalk snapshot: true andQuit: true ].
+	self exitSuccess
 ]

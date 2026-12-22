@@ -81,11 +81,18 @@ MPinProjectShortcutsTest >> testPinAllPinsAndReports [
 ]
 
 { #category : #tests }
-MPinProjectShortcutsTest >> testResolverDefaultsToGitHub [
+MPinProjectShortcutsTest >> testResolverDependsOnScheme [
 
 	self
 		assert: (MPinImageProject on: BaselineOf newAnonymousSubclass) resolver class
-		equals: MPinGitHubResolver
+		equals: MPinSchemeResolver.
+	self
+		assert: (MPinResolver classFor: (MPinReference fromString: 'github://o/foo:main/src'))
+		equals: MPinGitHubResolver.
+	self
+		should: [
+			MPinResolver default resolve: (MPinReference fromString: 'gitlab://o/foo:main/src') ]
+		raise: MPinError
 ]
 
 { #category : #tests }

@@ -3,14 +3,15 @@
 Paste this file into a Playground, select everything and choose Print it (Ctrl+P) to see
 the lock script. To follow the code, choose Debug it (Ctrl+Shift+D) instead, press Over
 until the line that sends lock:, then press Into. Useful places to stop:
-- MPinLocker>>lock: takes occurrences (MPinOccurrence, one per repository: string) from a
+- MPinLockWalker>>walk takes requests (MPinDependency, one per repository: string) from a
   queue, one at a time.
-- MPinLocker>>visit: skips a reference for another platform (skip:).
-- MPinLocker>>remoteOccurrencesOf: reads a dependency's baseline (Tonel first, then
-  FileTree), and enqueueDependenciesOf: adds its references to the queue.
-- MPinLocker>>checkConflict: warns when a project that is already locked is asked for
-  again at a different commit.
-- MPinLocker>>entriesInLoadOrder puts dependencies before the baselines that need them.
+- MPinLockWalker>>follow:requiredBy: adds the requests of one baseline to the queue and
+  skips those for another platform.
+- MPinLocker>>entryFor: chooses the commit of a project, and readBaselineOf: reads its
+  baseline there (Tonel first, then FileTree).
+- MPinLockWalker>>checkConflict:requiredBy: warns when a project that is already locked is
+  asked for again with a different repository: string.
+- MPinLockWalker>>inLoadOrder: puts dependencies before the baselines that need them.
 
 It uses the test fixtures, so it needs the Tests group (make load loads it). It does not
 use the network: MPinStubResolver answers made-up SHAs (1111..., 2222...) and baseline

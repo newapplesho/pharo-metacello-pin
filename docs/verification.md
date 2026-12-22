@@ -21,7 +21,7 @@ uses its default branch) and XMLParser the branch `master`.
 |------|--------|
 | `check` before | 2 unpinned, 1 unsupported (Cryptography, smalltalkhub), exit code 1 |
 | `pin` | NeoJSON: `master` → `11e274dd96dc9636cab90929937b7cd09719de7c`<br>XMLParser: `master` → `26a888381174c154b02e908f27d9d5eead3d04ec` |
-| `check` after | `3 reference(s), no unpinned GitHub baseline`, exit code 0 |
+| `check` after | 3 references, none unpinned, exit code 0 |
 
 `diff -r` against the original showed that only the two `repository:` strings changed;
 Cryptography was untouched:
@@ -69,13 +69,43 @@ the SHA of the tag object.
   the locked Leaf. [architecture.md](architecture.md#lock) compares this with a script that
   only locks and with no lock at all.
 
+## metacello.lock and load
+
+On Pharo 12.0, 13.1, 14.0 and 15.0, against GitHub, with a small project that names
+NeoJSON and XMLParser at `master`:
+
+- `lock` wrote the same file, byte for byte, on all four versions, with 5 projects; a second
+  `lock` changed nothing.
+- After `update --package NeoJSON@9af34bbc47823c740605967c46bfa376a1b81014`, `load --locked`
+  loaded NeoJSON from that commit and saved the image with the project in it.
+- After `update` moved NeoJSON back to `master`, `load` in the same image stopped with
+  `NeoJSON is already loaded from ...`.
+- With the network blocked, `lock` failed and wrote no file.
+- `load` also worked for a small project stored in FileTree.
+- `load --baseline` followed a second baseline in the same directory. That one names NeoJSON
+  at one commit for `#common` and at another for the running Pharo version; the second one
+  was loaded.
+- With NeoJSON already loaded from a local clone, `load` stopped.
+
+On Pharo 14.0, resolving `github://twitter/bootstrap:v5.3.0/js`, the old name of a renamed
+repository, answered a commit.
+
+On Pharo 12.0 and 14.0:
+
+- `load` of a project with a class whose superclass doesn't exist failed and named the class.
+- With NeoJSON loaded from one commit and then locked by hand on another, `load` stopped,
+  although Metacello's registry already named the new commit.
+
+On all four versions, Metacello replaced the Microdown that comes with Pharo after a lock and
+load of a newer commit.
+
 ## Platforms, packages and FileTree
 
 On Pharo 13.1, against GitHub:
 
 - On aws-sdk-smalltalk v2.1.0, `check` shows Cryptography as `(for #'pharo3.x')`, and
   `lock` lists it as
-  `Skipped, for another platform: BaselineOfAWS>>baseline: Cryptography (for #'pharo3.x')`
+  `Skipped, for another platform: Cryptography, required by root (for #'pharo3.x')`
   instead of warning about its smalltalkhub repository. The 5 locked baselines and their
   SHAs did not change. `lock` gave the same result on Pharo 12.0, 14.0 and 15.0, whose
   platform attributes (such as `#'pharo15.x'`) do not include `#'pharo3.x'`.
@@ -190,15 +220,5 @@ so a failing test would go unnoticed by anything that checks the exit status.
 
 ## Not verified
 
-- We have not loaded a dependency at a pinned SHA or evaluated a lock script for real
-  GitHub dependencies. Metacello accepts a commit SHA as the ref, but none of our runs
-  loaded third-party code. To check it yourself:
-
-  ```smalltalk
-  Metacello new
-  	baseline: 'NeoJSON';
-  	repository: 'github://svenvc/NeoJSON:11e274dd96dc9636cab90929937b7cd09719de7c/repository';
-  	load
-  ```
-
+- We have not evaluated a lock script for real GitHub projects.
 - Nobody has used the GUI on screen, including the Save... file dialog.

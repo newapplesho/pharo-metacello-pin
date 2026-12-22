@@ -28,10 +28,10 @@ ast := RBParser parseMethod: source.
    (DuckDB) and 'unsupported'."
 occurrences := MPinScanner new scanMethodSource: source owner: #BaselineOfSample.
 
-"4. The resolver that pin and lock ask for SHAs. MPinGitHubResolver new would ask GitHub."
+"4. The resolver that pin and lock ask for SHAs. MPinResolver default would ask GitHub."
 resolver := MPinTestFixtures stubResolver.
 
-"5. Pin: replace each unpinned GitHub ref with its commit SHA. Into this line goes to
+"5. Pin: replace each unpinned ref with its commit SHA. Into this line goes to
    MPinPinner>>pinSource:occurrences:. pinned is the new source; compare it with source.
    Pin also records the SHA in each occurrence it pinned. Inspect occurrences again: AWS
    and NeoYAML now show 'pinned now'."
@@ -43,6 +43,6 @@ pinned := (MPinPinner resolver: resolver) pinSource: source occurrences: occurre
    Inspect lockfile warnings to see them. scripts/walkthrough-lock.st shows a deeper tree."
 lockfile := (MPinLocker resolver: resolver) lock: occurrences.
 
-"7. The lock script that metacello-pin lock writes to metacello.lock.st. It locks every
+"7. The lock script that metacello-pin lock --output metacello.lock.st writes. It locks every
    dependency at its SHA with Metacello, then loads them. Print it (Ctrl+P) to read it."
 lockfile script

@@ -1,63 +1,42 @@
 "
-I move pinned references to other versions, newer ones by default, through the same
-`pinSource:occurrences:` as `MPinPinner`, so `MPinProject>>rewriteWith:` can use either.
-If choosing a version fails, I leave the reference as it is and record the error on its
-occurrence.
+I move pinned references to other versions, newer ones by default.
 
 By default each one goes to the newest version `MPinUpdateFinder` offers, except moved
 tags. To narrow that:
 - `projectName:` touches only the references of that project.
 - `ref:` targets that tag or branch instead, even an older one.
-- `update:` applies that `MPinUpdate` without asking GitHub; the GUI passes the selected
-  version.
+- `update:of:` moves one `MPinOccurrence` to an `MPinUpdate` without using the network; the
+  GUI passes the selected row and version.
 
 The new ref goes into the comment after the string for `outdated` to find.
 "
 Class {
 	#name : #MPinUpdater,
-	#superclass : #Object,
+	#superclass : #MPinRewriter,
 	#instVars : [
-		'resolver',
-		'finder',
 		'projectName',
 		'ref',
-		'update'
+		'update',
+		'target'
 	],
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Pinning'
 }
 
-{ #category : #'instance creation' }
-MPinUpdater class >> resolver: aResolver [
+{ #category : #private }
+MPinUpdater >> newestUpdateFor: anOccurrence [
+	"Answer nil if there is none. This also records the result of the check."
 
-	^ self new
-		  resolver: aResolver;
-		  yourself
+	(MPinUpdateFinder resolver: resolver) check: anOccurrence.
+	^ anOccurrence updates detect: [ :each | each isAutomatic ] ifNone: [ nil ]
 ]
 
 { #category : #private }
-MPinUpdater >> choiceFor: anOccurrence [
-	"Answer the update to apply to anOccurrence, or nil to leave it as it is."
+MPinUpdater >> outcomeOf: anUpdate for: anOccurrence [
 
-	update ifNotNil: [ ^ update ].
-	ref ifNotNil: [
-			^ MPinUpdate
-				  label: ref
-				  sha: (resolver resolve: (anOccurrence reference withRef: ref))
-				  kind: #tag ].
-	finder check: anOccurrence.
-	^ anOccurrence updates
-		  ifNil: [ nil ]
-		  ifNotNil: [ :updates | updates detect: [ :each | each isAutomatic ] ifNone: [ nil ] ]
-]
-
-{ #category : #rewriting }
-MPinUpdater >> pinSource: aSource occurrences: aCollection [
-	"Replace from the end backward so that earlier positions stay valid."
-
-	| pending |
-	pending := (aCollection select: [ :each | self wants: each ]) sorted: [ :a :b |
-		           a sourceStart > b sourceStart ].
-	^ pending inject: aSource into: [ :source :each | self update: each in: source ]
+	^ MPinChangeOutcome
+		  status: 'updated'
+		  note: (anOccurrence originalRef ifNil: [ anOccurrence pinnedSha first: 7 ]) , ' -> '
+			  , anUpdate description
 ]
 
 { #category : #accessing }
@@ -76,41 +55,39 @@ MPinUpdater >> ref: aString [
 	ref := aString
 ]
 
-{ #category : #accessing }
-MPinUpdater >> resolver: aResolver [
+{ #category : #private }
+MPinUpdater >> stopOf: anOccurrence [
 
-	resolver := aResolver.
-	finder := MPinUpdateFinder resolver: aResolver
+	^ anOccurrence replacementStop
+]
+
+{ #category : #accessing }
+MPinUpdater >> update: anUpdate of: anOccurrence [
+
+	update := anUpdate.
+	target := anOccurrence
 ]
 
 { #category : #private }
-MPinUpdater >> update: anOccurrence in: aSource [
+MPinUpdater >> updateFor: anOccurrence [
 
 	| choice |
-	choice := [ self choiceFor: anOccurrence ]
-		          on: Error
-		          do: [ :error |
-				          anOccurrence errorMessage: error messageText.
-				          nil ].
-	choice ifNil: [ ^ aSource ].
-	(choice sha = anOccurrence pinnedSha and: [ choice label = anOccurrence originalRef ])
-		ifTrue: [ ^ aSource ].
-	anOccurrence appliedUpdate: choice.
-	^ aSource
-		  copyReplaceFrom: anOccurrence sourceStart
-		  to: anOccurrence replacementStop
-		  with: (anOccurrence updatedLiteral: choice)
+	choice := update ifNil: [
+		          ref ifNil: [ self newestUpdateFor: anOccurrence ] ifNotNil: [
+				          MPinUpdate
+					          label: ref
+					          sha: (resolver resolve: (anOccurrence reference withRef: ref))
+					          kind: #ref ] ].
+	^ (choice notNil and: [
+		   choice sha = anOccurrence pinnedSha and: [ choice label = anOccurrence originalRef ] ])
+		  ifTrue: [ nil ]
+		  ifFalse: [ choice ]
 ]
 
-{ #category : #accessing }
-MPinUpdater >> update: anUpdate [
-
-	update := anUpdate
-]
-
-{ #category : #private }
+{ #category : #testing }
 MPinUpdater >> wants: anOccurrence [
 
 	^ anOccurrence canBeUpdated and: [
-		  projectName isNil or: [ anOccurrence projectName = projectName ] ]
+		  (projectName isNil or: [ anOccurrence projectName = projectName ]) and: [
+			  target isNil or: [ anOccurrence isSameReferenceAs: target ] ] ]
 ]

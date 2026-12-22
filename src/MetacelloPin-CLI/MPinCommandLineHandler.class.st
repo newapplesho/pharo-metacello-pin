@@ -32,7 +32,9 @@ MPinCommandLineHandler class >> priority [
 { #category : #activation }
 MPinCommandLineHandler >> activate [
 
-	(MPinCommand arguments: self commandLine arguments stdout: self stdout) run
-		ifNil: [ self exitSuccess ]
-		ifNotNil: [ :message | self exitFailure: message ]
+	| command |
+	command := MPinCommand arguments: self commandLine arguments stdout: self stdout.
+	command run ifNotNil: [ :message | ^ self exitFailure: message ].
+	command shouldSaveImage ifTrue: [ ^ Smalltalk snapshot: true andQuit: true ].
+	self exitSuccess
 ]

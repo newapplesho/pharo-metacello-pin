@@ -5,7 +5,7 @@ from a remote repository cannot instantiate arbitrary classes.
 Class {
 	#name : #MPinSafeTonelParser,
 	#superclass : #TonelParser,
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Reading'
 }
 
 { #category : #parsing }
