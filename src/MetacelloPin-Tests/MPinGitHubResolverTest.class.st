@@ -192,3 +192,101 @@ MPinGitHubResolverTest >> testFetchFileTreeFallsBackToBaselineMethod [
 	self assert: files equals: #( 'baselines' ).
 	self assert: (requests last url pathPrintString endsWith: '/instance/baseline..st')
 ]
+
+{ #category : #'tests-api' }
+MPinGitHubResolverTest >> testNoConnectionSignalsError [
+
+	| resolver |
+	resolver := self resolverAnswering: [ :request | ZnResponse notFound: request url ].
+	servers do: [ :each | each stop ].
+	{
+		[ resolver resolve: self reference ].
+		[ resolver fetch: self reference baselineNamed: 'NeoYAML' at: 'abc' ].
+		[ resolver fetchFileTree: self reference baselineNamed: 'NeoYAML' at: 'abc' ] } do: [ :each |
+			self
+				should: each
+				raise: MPinError
+				withExceptionDo: [ :error | self deny: error class equals: MPinNotFoundError ] ]
+]
+
+{ #category : #'tests-api' }
+MPinGitHubResolverTest >> testTellsMissingFromRefused [
+
+	| code resolver |
+	code := 200.
+	resolver := self resolverAnswering: [ :request |
+		            (ZnResponse ok: (ZnEntity text: 'x'))
+			            statusLine: (ZnStatusLine code: code);
+			            yourself ].
+	#( 404 409 422 ) do: [ :each |
+			code := each.
+			self should: [ resolver resolve: self reference ] raise: MPinNotFoundError ].
+	#( 403 429 500 503 ) do: [ :each |
+			code := each.
+			self
+				should: [ resolver resolve: self reference ]
+				raise: MPinError
+				withExceptionDo: [ :error | self deny: error class equals: MPinNotFoundError ].
+			self
+				should: [ resolver fetch: self reference baselineNamed: 'NeoYAML' at: 'abc' ]
+				raise: MPinError ]
+]
+
+{ #category : #'tests-api' }
+MPinGitHubResolverTest >> testFollowsRenamedRepository [
+	"GitHub redirects the old name to /repositories/<id> on the same host."
+
+	| resolver api |
+	api := self serverAnswering: [ :request |
+		       request url firstPathSegment = 'repositories'
+			       ifTrue: [ ZnResponse ok: (ZnEntity text: MPinTestFixtures shaA) ]
+			       ifFalse: [
+					       ZnResponse redirect: 'http://' , (request headers at: 'Host')
+							       , '/repositories/42/commits/v0.1.5' ] ].
+	resolver := MPinGitHubResolver new
+		            token: 'SECRET';
+		            apiUrl: api rawUrl: api;
+		            yourself.
+	self assert: (resolver resolve: self reference) equals: MPinTestFixtures shaA
+]
+
+{ #category : #'tests-raw' }
+MPinGitHubResolverTest >> testReadsSourceInAnotherEncoding [
+	"16rE9 is an accented e in Latin-1 and not valid UTF-8."
+
+	| resolver source |
+	resolver := self resolverAnswering: [ :request |
+		            ZnResponse ok: (ZnEntity
+				             with: #[ 99 97 102 233 ]
+				             type: (ZnMimeType fromString: 'text/plain;charset=utf-8')) ].
+	source := resolver fetch: self reference baselineNamed: 'NeoYAML' at: 'abc'.
+	self assert: (source beginsWith: 'caf').
+	self assert: source size equals: 4
+]
+
+{ #category : #'tests-api' }
+MPinGitHubResolverTest >> testTokenFromEnvironmentIsNotKept [
+	"load saves the image with everything in it."
+
+	| resolver |
+	resolver := MPinGitHubResolver new.
+	resolver token.
+	self assert: (resolver instVarNamed: 'token') isNil
+]
+
+{ #category : #'tests-api' }
+MPinGitHubResolverTest >> testUnexpectedPageSignalsError [
+
+	| resolver |
+	resolver := self resolverAnswering: [ :request |
+		            ZnResponse ok: (ZnEntity html: '<html>Please log in</html>') ].
+	self should: [ resolver tagsOf: self reference ] raise: MPinError
+]
+
+{ #category : #'tests-raw' }
+MPinGitHubResolverTest >> testFetchEmptyFileAnswersEmptyString [
+
+	| resolver |
+	resolver := self resolverAnswering: [ :request | ZnResponse ok: (ZnEntity bytes: #[  ]) ].
+	self assert: (resolver fetch: self reference baselineNamed: 'NeoYAML' at: 'abc') equals: ''
+]

@@ -27,9 +27,21 @@ Checked items are covered by tests in `src/MetacelloPin-Tests` or were tried by 
       pinned SHA (`MPinLocker`).
 - [x] FileTree dependencies, with all their baseline methods (tried on Seaside).
 - [x] Skip references for other platforms and list them in the script.
+- [x] Follow the project's own baselines: one that requires another, or inherits from it.
+- [x] One `metacello.lock` for several Pharo versions (`MPinLockPlan`).
 - [x] When two baselines want different SHAs of a project, keep the one closest to the root
       and warn about the other.
 - [x] Lock everything first, then load, dependencies first (`MPinLockfile`).
+
+## load
+- [x] `metacello.lock` (`MPinLockfile>>ston`, `MPinLockfileReader`): locking again keeps the
+      commits, and `--locked` fails when the file is out of date.
+- [x] One lock file per project in a repository with several (`--lockfile`).
+- [x] `load`: lock, load the project at the locked commits, save the image (`MPinLoader`).
+- [x] `update [--package Name[@ref]]` moves the commits in `metacello.lock`.
+- [ ] Choose the groups that `load` loads.
+- [ ] `outdated` for `metacello.lock`.
+- [ ] `metacello.lock` in the GUI.
 
 ## Interfaces
 - [x] CLI (`MPinCommand`; `MPinCommandLineHandler` on Pharo 12/13, `MPinClapCommand` on
@@ -47,7 +59,7 @@ Checked items are covered by tests in `src/MetacelloPin-Tests` or were tried by 
 - [x] Platform blocks (`spec for: #gemstone do: [...]`).
 - [ ] `lock --platform`, to lock for a different Pharo version than the one running it.
 - [ ] `spec project: 'X' with: [ spec className: 'ConfigurationOfX'; ... ]`.
-- [ ] Specs in methods outside the baseline class, such as a superclass.
+- [ ] Specs that a dependency's baseline inherits from a superclass.
 
 ## lock: remote baselines
 - [ ] Dependencies in private repositories. `lock` can resolve their SHAs with a token but
@@ -64,7 +76,6 @@ Checked items are covered by tests in `src/MetacelloPin-Tests` or were tried by 
 - [x] Outdated and Update in the GUI.
 - [ ] Update policies, such as staying on the same major version.
 - [ ] Offer pre-release tags (`v1.0.0-rc1`) in `outdated`.
-- [ ] `update` and `lock` in one step.
 - [ ] A scheduled GitHub Actions workflow that runs `outdated`, or runs `update` and opens
       a pull request.
 

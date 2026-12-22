@@ -26,6 +26,35 @@ MPinTestFixtures class >> baselineBody [
 ]
 
 { #category : #fixtures }
+MPinTestFixtures class >> awsBaseline [
+
+	^ self tonelClassNamed: 'BaselineOfAWS' body: 'baseline: spec [
+	spec baseline: ''GoogleCloud'' with: [
+		spec repository: ''github://newapplesho/google-cloud-smalltalk:v0.0.8/src'' ].
+	spec baseline: ''NeoYAML'' with: [
+		spec repository: ''github://newapplesho/NeoYAML:main/src'' ]'
+]
+
+{ #category : #fixtures }
+MPinTestFixtures class >> emptyBaseline [
+	"A baseline that can be read and asks for nothing."
+
+	^ self tonelClassNamed: 'BaselineOfEmpty' body: 'baseline: spec [
+	<baseline>'
+]
+
+{ #category : #fixtures }
+MPinTestFixtures class >> lockResolver [
+	"The stubResolver plus the baseline of AWS, which needs GoogleCloud and NeoYAML."
+
+	^ self stubResolver
+		  at: 'newapplesho/google-cloud-smalltalk@v0.0.8' sha: self shaC;
+		  at: 'newapplesho/NeoYAML@main' sha: self shaA;
+		  baselineNamed: 'AWS' source: self awsBaseline;
+		  yourself
+]
+
+{ #category : #fixtures }
 MPinTestFixtures class >> shaA [
 
 	^ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -110,10 +139,22 @@ MPinTestFixtures class >> tonelClassNamed: aClassName body: aMethodSource [
 ]
 
 { #category : #fixtures }
+MPinTestFixtures class >> pinnedTonelSample [
+
+	^ self tonelSampleWith: self pinnedBaselineBody
+]
+
+{ #category : #fixtures }
 MPinTestFixtures class >> tonelSample [
 
+	^ self tonelSampleWith: self baselineBody
+]
+
+{ #category : #fixtures }
+MPinTestFixtures class >> tonelSampleWith: aMethodSource [
+
 	| lines |
-	lines := self baselineBody lines.
+	lines := aMethodSource lines.
 	^ self
 		  tonelClassNamed: 'BaselineOfSample'
 		  body: lines first , ' [' , String lf , (String lf join: lines allButFirst)

@@ -13,7 +13,7 @@ Class {
 	#instVars : [
 		'resolver'
 	],
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Pinning'
 }
 
 { #category : #'instance creation' }
@@ -36,13 +36,16 @@ MPinUpdateFinder >> branchUpdatesFor: anOccurrence ref: aRef [
 
 { #category : #checking }
 MPinUpdateFinder >> check: anOccurrence [
-	"Set the updates of anOccurrence, or its error if the check fails. Leave it alone if it
-	cannot be updated."
+	"Record the versions anOccurrence can move to, or the failure. Leave it alone if it cannot
+	be updated."
 
 	anOccurrence canBeUpdated ifFalse: [ ^ self ].
-	[ anOccurrence updates: (self updatesFor: anOccurrence) ]
-		on: Error
-		do: [ :error | anOccurrence errorMessage: error messageText ]
+	[
+		anOccurrence outcome: (MPinCheckOutcome
+				 ref: anOccurrence originalRef
+				 updates: (self updatesFor: anOccurrence)) ]
+		on: MPinError
+		do: [ :error | anOccurrence failWith: error messageText ]
 ]
 
 { #category : #accessing }

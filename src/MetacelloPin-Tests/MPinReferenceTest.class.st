@@ -43,14 +43,14 @@ MPinReferenceTest >> testIsPinned [
 ]
 
 { #category : #'tests-parsing' }
-MPinReferenceTest >> testNonGitHubScheme [
+MPinReferenceTest >> testUnsupportedScheme [
 
 	| reference |
 	reference := MPinReference fromString:
 		             'gitlab://newapplesho/twilio-smalltalk:main/src'.
-	self deny: reference isGitHub.
+	self deny: reference isSupported.
 	reference := MPinReference fromString: 'tonel:///tmp/src'.
-	self deny: reference isGitHub
+	self deny: reference isSupported
 ]
 
 { #category : #'tests-parsing' }
@@ -58,7 +58,7 @@ MPinReferenceTest >> testParseWithRefAndPath [
 
 	| reference |
 	reference := MPinReference fromString: 'github://newapplesho/NeoYAML:v0.1.5/src'.
-	self assert: reference isGitHub.
+	self assert: reference isSupported.
 	self assert: reference owner equals: 'newapplesho'.
 	self assert: reference project equals: 'NeoYAML'.
 	self assert: reference ref equals: 'v0.1.5'.
@@ -93,4 +93,23 @@ MPinReferenceTest >> testPinnedToWithoutPath [
 	self
 		assert: (reference pinnedTo: MPinTestFixtures shaA)
 		equals: 'github://newapplesho/twilio-smalltalk:' , MPinTestFixtures shaA
+]
+
+{ #category : #tests }
+MPinReferenceTest >> testRepositoryKeyOfRemote [
+
+	#( 'https://github.com/svenvc/NeoJSON.git' 'https://github.com/svenvc/NeoJSON'
+	   'git@github.com:svenvc/NeoJSON.git' 'ssh://git@github.com/svenvc/NeoJSON.git' ) do: [ :each |
+		self assert: (MPinResolver repositoryKeyOfRemote: each)
+			equals: 'github://svenvc/neojson' ].
+	#( '/Users/me/NeoJSON.git' 'file:///svenvc/NeoJSON' 'https://gitlab.com/svenvc/NeoJSON.git' )
+		do: [ :each | self assert: (MPinResolver repositoryKeyOfRemote: each) isNil ]
+]
+
+{ #category : #tests }
+MPinReferenceTest >> testRepositoryKeyIgnoresCase [
+
+	self
+		assert: (MPinReference fromString: 'github://svenvc/NeoJSON:v17/repository') repositoryKey
+		equals: 'github://svenvc/neojson'
 ]

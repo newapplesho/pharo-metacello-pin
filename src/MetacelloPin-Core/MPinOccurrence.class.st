@@ -4,9 +4,8 @@ I was found in, which project the repository belongs to (from the enclosing
 `spec baseline:with:`, `spec project:with:` or `spec package:with:`), the platforms of the
 enclosing `spec for:do:` blocks, the string literal and its position for in-place
 replacement, and the comment right after it, where a pinned reference keeps its original
-ref (the branch or tag it was pinned from). Pinning
-adds the resolved commit SHA or the error; `outdated` adds the versions I can move to
-(`updates`), and `update` the one I moved to (`appliedUpdate`).
+ref (the branch or tag it was pinned from). `pin`, `outdated` and `update` leave their result
+in `outcome`, an `MPinOutcome`.
 "
 Class {
 	#name : #MPinOccurrence,
@@ -18,19 +17,14 @@ Class {
 		'kind',
 		'ownerName',
 		'selector',
-		'requiredBy',
-		'resolvedSha',
-		'refLabel',
-		'errorMessage',
 		'sourceStart',
 		'sourceStop',
 		'refComment',
 		'commentStop',
-		'updates',
-		'appliedUpdate',
-		'platforms'
+		'platforms',
+		'outcome'
 	],
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Reading'
 }
 
 { #category : #printing }
@@ -44,66 +38,56 @@ MPinOccurrence class >> commentFor: aString [
 	^ '"' , ((aString copyReplaceAll: '"' with: '''') copyReplaceAll: '!' with: '.') , '"'
 ]
 
-{ #category : #accessing }
-MPinOccurrence >> appliedUpdate [
-
-	^ appliedUpdate
-]
-
-{ #category : #accessing }
-MPinOccurrence >> appliedUpdate: anUpdate [
-
-	appliedUpdate := anUpdate
-]
-
-{ #category : #testing }
-MPinOccurrence >> appliesTo: aCollectionOfAttributes [
-	"Answer whether Metacello reads me on a platform with these attributes: every spec for:
-	block around me must name one of them or #common. A spec for: block whose argument is
-	not a literal (recorded as nil) matches any platform."
-
-	^ self platforms allSatisfy: [ :each |
-		  each isNil or: [
-			  each anySatisfy: [ :attribute |
-				  attribute = #common or: [ aCollectionOfAttributes includes: attribute ] ] ] ]
-]
-
 { #category : #testing }
 MPinOccurrence >> canBeUpdated [
-	"Answer whether outdated and update look at me: I must be a supported GitHub reference
-	that is already pinned to a commit SHA."
+	"Answer whether outdated and update look at me: I must be a supported reference that is
+	already pinned to a commit SHA."
 
 	^ self isPinnable and: [ self isPinned ]
 ]
 
-{ #category : #accessing }
-MPinOccurrence >> commentStop [
+{ #category : #outcome }
+MPinOccurrence >> failWith: aString [
 
-	^ commentStop
+	outcome := MPinFailureOutcome message: aString
 ]
 
-{ #category : #accessing }
-MPinOccurrence >> errorMessage [
+{ #category : #testing }
+MPinOccurrence >> hasFailed [
 
-	^ errorMessage
+	^ outcome notNil and: [ outcome isFailure ]
 ]
 
-{ #category : #accessing }
-MPinOccurrence >> errorMessage: aString [
+{ #category : #copying }
+MPinOccurrence >> inside: aCollectionOfBlocks [
+	"Answer a copy of me inside more spec for: blocks, those around the message that ran my
+	method. They are attributes as in MPinPlatforms, innermost first."
 
-	errorMessage := aString
+	^ self copy
+		  platforms: (MPinPlatforms blocks: self platforms blocks , aCollectionOfBlocks);
+		  yourself
 ]
 
 { #category : #testing }
 MPinOccurrence >> isOutdated [
 
-	^ updates notNil and: [ updates notEmpty ]
+	^ self updates notEmpty
 ]
 
 { #category : #testing }
 MPinOccurrence >> isPinnable [
 
 	^ self unsupportedReason isNil
+]
+
+{ #category : #testing }
+MPinOccurrence >> isSameReferenceAs: anOccurrence [
+	"Answer whether anOccurrence, which may come from another scan, is the same reference in
+	the same method."
+
+	^ self location = anOccurrence location and: [
+		  projectName = anOccurrence projectName and: [
+			  reference url = anOccurrence reference url ] ]
 ]
 
 { #category : #testing }
@@ -148,17 +132,25 @@ MPinOccurrence >> needsPin [
 	^ self isPinnable and: [ self isPinned not ]
 ]
 
-{ #category : #accessing }
+{ #category : #outcome }
 MPinOccurrence >> note [
 
-	errorMessage ifNotNil: [ ^ errorMessage ].
-	self unsupportedReason ifNotNil: [ :reason | ^ reason ].
-	appliedUpdate ifNotNil: [
-		^ (self originalRef ifNil: [ self pinnedSha first: 7 ]) , ' -> '
-		  , appliedUpdate description ].
-	resolvedSha ifNotNil: [ ^ refLabel , ' -> ' , resolvedSha ].
-	updates ifNotNil: [ ^ self updatesNote ].
-	^ ''
+	^ outcome
+		  ifNil: [ self unsupportedReason ifNil: [ '' ] ]
+		  ifNotNil: [ outcome note ]
+]
+
+{ #category : #outcome }
+MPinOccurrence >> outcome [
+	"Answer the MPinOutcome of the last command, or nil if there was none."
+
+	^ outcome
+]
+
+{ #category : #outcome }
+MPinOccurrence >> outcome: anOutcome [
+
+	outcome := anOutcome
 ]
 
 { #category : #accessing }
@@ -173,42 +165,28 @@ MPinOccurrence >> originalRef [
 ]
 
 { #category : #accessing }
+MPinOccurrence >> ownerName [
+
+	^ ownerName
+]
+
+{ #category : #accessing }
 MPinOccurrence >> ownerName: aString [
 
 	ownerName := aString
 ]
 
 { #category : #accessing }
-MPinOccurrence >> pinnedLiteral [
-
-	^ (reference pinnedTo: resolvedSha) printString , ' '
-	  , (self class commentFor: refLabel)
-]
-
-{ #category : #accessing }
-MPinOccurrence >> platformLabel [
-	"Answer the platforms I am restricted to, such as '#gemstone', or nil if I apply to
-	every platform."
-
-	| names |
-	names := (self platforms reject: [ :each | each isNil or: [ each includes: #common ] ])
-		         collect: [ :each | ' ' join: (each collect: [ :attribute | attribute printString ]) ].
-	names ifEmpty: [ ^ nil ].
-	^ ' and ' join: names
-]
-
-{ #category : #accessing }
 MPinOccurrence >> platforms [
-	"Answer the attributes of the spec for: blocks around me, innermost first: one array of
-	symbols per block, or nil for a block whose argument is not a literal."
+	"Answer the MPinPlatforms of the spec for: blocks around me."
 
-	^ platforms ifNil: [ #(  ) ]
+	^ platforms ifNil: [ platforms := MPinPlatforms blocks: #(  ) ]
 ]
 
 { #category : #accessing }
-MPinOccurrence >> platforms: anArray [
+MPinOccurrence >> platforms: aPlatforms [
 
-	platforms := anArray
+	platforms := aPlatforms
 ]
 
 { #category : #accessing }
@@ -229,7 +207,7 @@ MPinOccurrence >> printOn: aStream [
 		nextPutAll: (projectName ifNil: [ '-' ]);
 		space;
 		nextPutAll: (reference ifNil: [ literalSource ] ifNotNil: [ :r | r url ]).
-	self platformLabel ifNotNil: [ :label |
+	self platforms label ifNotEmpty: [ :label |
 		aStream
 			nextPutAll: ' (for ';
 			nextPutAll: label;
@@ -246,18 +224,6 @@ MPinOccurrence >> projectName [
 MPinOccurrence >> projectName: aString [
 
 	projectName := aString
-]
-
-{ #category : #accessing }
-MPinOccurrence >> refLabel [
-
-	^ refLabel
-]
-
-{ #category : #accessing }
-MPinOccurrence >> refLabel: aString [
-
-	refLabel := aString
 ]
 
 { #category : #accessing }
@@ -294,30 +260,6 @@ MPinOccurrence >> replacementStop [
 ]
 
 { #category : #accessing }
-MPinOccurrence >> requiredBy [
-
-	^ requiredBy
-]
-
-{ #category : #accessing }
-MPinOccurrence >> requiredBy: aString [
-
-	requiredBy := aString
-]
-
-{ #category : #accessing }
-MPinOccurrence >> resolvedSha [
-
-	^ resolvedSha
-]
-
-{ #category : #accessing }
-MPinOccurrence >> resolvedSha: aString [
-
-	resolvedSha := aString
-]
-
-{ #category : #accessing }
 MPinOccurrence >> selector [
 
 	^ selector
@@ -348,18 +290,11 @@ MPinOccurrence >> sourceStop [
 	^ sourceStop
 ]
 
-{ #category : #accessing }
+{ #category : #outcome }
 MPinOccurrence >> statusString [
 
-	errorMessage ifNotNil: [ ^ 'error' ].
-	appliedUpdate ifNotNil: [ ^ 'updated' ].
-	resolvedSha ifNotNil: [ ^ 'pinned now' ].
+	outcome ifNotNil: [ ^ outcome status ].
 	self isPinnable ifFalse: [ ^ 'unsupported' ].
-	updates ifNotNil: [
-			self originalRef ifNil: [ ^ 'no ref' ].
-			^ updates
-				  ifEmpty: [ 'up to date' ]
-				  ifNotEmpty: [ 'outdated' ] ].
 	^ self isPinned
 		  ifTrue: [ 'pinned' ]
 		  ifFalse: [ 'unpinned' ]
@@ -369,11 +304,12 @@ MPinOccurrence >> statusString [
 MPinOccurrence >> unsupportedReason [
 
 	reference ifNil: [ ^ 'repository is not a string literal' ].
-	reference isGitHub ifFalse: [ ^ 'repository scheme not supported: ' , reference url ].
+	reference isSupported ifFalse: [ ^ 'repository scheme not supported: ' , reference url ].
 	reference isWellFormed ifFalse: [ ^ 'malformed repository description' ].
 	kind = #baseline ifTrue: [
 			(projectName notNil and: [
-				 projectName allSatisfy: [ :each | MPinReference isAsciiAlphaNumeric: each ] ])
+				 projectName notEmpty and: [
+					 projectName allSatisfy: [ :each | MPinReference isAsciiAlphaNumeric: each ] ] ])
 				ifFalse: [ ^ 'baseline name must be alphanumeric' ].
 			^ nil ].
 	kind = #package ifTrue: [
@@ -389,40 +325,23 @@ MPinOccurrence >> isPackage [
 	^ kind = #package
 ]
 
-{ #category : #accessing }
-MPinOccurrence >> updatedLiteral: anUpdate [
+{ #category : #rewriting }
+MPinOccurrence >> literalFor: anUpdate [
 	"Answer the string pinned to the SHA of anUpdate, with its ref as a comment."
 
 	^ (reference pinnedTo: anUpdate sha) printString , ' '
 	  , (self class commentFor: anUpdate label)
 ]
 
-{ #category : #accessing }
+{ #category : #outcome }
 MPinOccurrence >> updates [
+	"Answer the versions I can move to, newest first. Empty until outdated has looked."
 
-	^ updates
+	^ outcome ifNil: [ #(  ) ] ifNotNil: [ outcome updates ]
 ]
 
-{ #category : #accessing }
-MPinOccurrence >> updates: aCollection [
+{ #category : #testing }
+MPinOccurrence >> wasChanged [
 
-	updates := aCollection
-]
-
-{ #category : #accessing }
-MPinOccurrence >> updatesNote [
-	"Answer the note after outdated, such as 'v1.2.0 -> v1.4.0 (1a2b3c4), v1.3.0 (5d6e7f8)'."
-
-	| shown |
-	self originalRef ifNil: [
-		^ 'no ref comment after the SHA, so there is nothing to compare with' ].
-	updates ifEmpty: [
-			^ self originalRef , ((MPinVersion fromString: self originalRef)
-				   ifNil: [ ' has no new commits' ]
-				   ifNotNil: [ ' is the newest version' ]) ].
-	shown := (updates first: (updates size min: 3)) collect: [ :each | each description ].
-	^ self originalRef , ' -> ' , (', ' join: shown)
-	  , (updates size > 3
-			   ifTrue: [ ', ... (' , updates size printString , ' in all)' ]
-			   ifFalse: [ '' ])
+	^ outcome notNil and: [ outcome isChange ]
 ]

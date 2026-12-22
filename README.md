@@ -42,30 +42,34 @@ Only the string changes; the rest of the method keeps its formatting. aws-sdk-sm
 has used this form since
 [v2.1.1](https://github.com/newapplesho/aws-sdk-smalltalk/blob/v2.1.1/src/BaselineOfAWS/BaselineOfAWS.class.st).
 
-The tool has five commands:
+The tool has six commands:
 
 | Command | What it does |
 |---|---|
 | `check` | Lists the references (each `spec repository: '...'` string) and exits with status 1 if one isn't pinned. Meant for CI. |
 | `pin` | Rewrites your baselines as above. |
-| `lock` | Pins the whole dependency tree, including your dependencies' dependencies, by writing a Metacello script, the lock script. |
+| `lock` | Records the commit of every project in the dependency tree, including your dependencies' dependencies, in `metacello.lock`. |
+| `load` | Loads your project at the commits in `metacello.lock`, much like `cargo build`. |
 | `outdated` | Lists newer versions of your pins. |
-| `update` | Moves pins to newer versions, much like `uv lock --upgrade` in Python. |
+| `update` | Moves the commits in `metacello.lock`, like `cargo update`, or without that file, the pins in your baselines. |
 
 ### pin or lock?
 
 `pin` edits your `BaselineOf*` sources, so everyone who loads your project gets the same
 versions. It can only reach the dependencies your baseline names directly. `lock` leaves
-the sources alone and writes a script that locks the whole tree, but only in an image
-where someone evaluates that script.
+the sources alone and covers the whole tree, but only for someone who loads the project
+with `metacello-pin load` (or evaluates the [lock script](#lock-script)). A plain
+`Metacello new ... load` does not read `metacello.lock`.
 
 Which one you want depends on whether other projects load yours.
 
-**Applications** (nothing else depends on your baseline): use both. Nobody else loads your
-baseline, so your pins can't clash with anyone's, and `lock` takes care of the rest of the
-tree. Run `check` in CI.
+**Applications** (nothing else depends on your baseline): commit `metacello.lock` and load
+with `load`. The baseline can keep naming branches and tags. If people also load it with
+plain Metacello, `pin` it too; nobody else loads your baseline, so your pins can't clash
+with anyone's.
 
-**Libraries**: run `lock` in your CI and don't pin the published baseline. Metacello
+**Libraries**: use `metacello.lock` for your own CI and don't pin the published baseline.
+Projects that load your library don't see its `metacello.lock`. Metacello
 can't tell which of two SHAs is newer, so two different descriptions of the same project
 count as a conflict. If your library pins NeoJSON at one commit and another library in the
 same application names a different commit, or `master`, loading the second one signals
@@ -84,12 +88,23 @@ has already pinned keep their SHAs.
 | Repositories other than `github://`, and `spec project:` | Reported as `unsupported` | Reported as a warning |
 
 Baselines can be in Tonel or FileTree (the two formats Pharo uses to store code in Git),
-both on disk and in the dependencies `lock` downloads. For a FileTree dependency, `lock` reads every instance method of the baseline
-class, since some baselines (Seaside's, for one) spread their specs over many methods.
+both on disk and in the dependencies `lock` downloads. `lock` reads a baseline the way
+Metacello runs it: from the `<baseline>` method, with each method it calls in place of the
+call and inside the `spec for:` blocks around it. A method that nothing calls doesn't count,
+and neither does a superclass that only holds helpers, since Metacello never runs it on its
+own. If the folder has two copies of one baseline, say a Tonel one and an old FileTree one,
+`lock` and `load` stop and name both: point them at a folder with only one.
+For a FileTree dependency, `lock` downloads every instance method of the baseline class, since
+some baselines (Seaside's, for one) spread their specs over many methods.
 
-Because the platform comes from the running image, run `lock` on the Pharo version you
-build for. The lock script also loads each dependency's default group, even if your
-baseline asks for less with `loads:`.
+`metacello.lock` can be shared by several Pharo versions: it records the references for
+every platform, but only looks up those for the image that runs `lock`. If a baseline in
+the tree asks for a project on one version only, run `lock` once on each version you build
+for; commits already in the file stay. Until then `--locked` fails on the other version and
+names the project that has no commit.
+
+`load` and the lock script load each dependency's default group, even if your baseline asks
+for less with `loads:`.
 
 ## Install
 
@@ -100,7 +115,8 @@ Metacello new
 	load.
 ```
 
-Groups: `Core` (core and CLI), `GUI`, `Tests`, and `default`, which has all of them.
+Groups: `Core` (everything but the GUI and the tests), `GUI`, `Tests`, and `default`, which
+has all of them.
 
 ## CLI
 
@@ -110,9 +126,11 @@ your `BaselineOf*` package.
 ```sh
 ./pharo Pharo.image metacello-pin check src      # exit 1 if a reference isn't pinned
 ./pharo Pharo.image metacello-pin pin src        # replace refs with SHAs in the BaselineOf* files
-./pharo Pharo.image metacello-pin lock src --output metacello.lock.st
+./pharo Pharo.image metacello-pin lock src       # write or refresh metacello.lock
+./pharo Pharo.image metacello-pin load src       # lock, load the project, save the image
+./pharo Pharo.image metacello-pin load src --locked   # for CI: fail if metacello.lock is out of date
 ./pharo Pharo.image metacello-pin outdated src   # exit 1 if a newer version exists
-./pharo Pharo.image metacello-pin update src     # move every pin to its newest version
+./pharo Pharo.image metacello-pin update src     # move to the newest commits or versions
 ./pharo Pharo.image metacello-pin update src --package NeoYAML          # just NeoYAML
 ./pharo Pharo.image metacello-pin update src --package NeoYAML@v0.1.4   # to that version
 ```
@@ -120,6 +138,9 @@ your `BaselineOf*` package.
 Set `GITHUB_TOKEN` to get a higher GitHub API rate limit.
 
 ## Keeping pins up to date
+
+This section is about pins in baselines. With a `metacello.lock`, `update` changes that file
+instead; see [Lock file](#lock-file). `outdated` looks at the baselines only.
 
 `outdated` and `update` work from the comment that `pin` leaves after each SHA:
 
@@ -159,11 +180,65 @@ spec repository: 'github://newapplesho/NeoYAML:ee7e23c59c8d45ddadcfa0968befa31f9
 - If a pinned tag now points to a different commit, `outdated` prints
   `WARNING: a tag moved`. Tags aren't supposed to move, so treat it as a possible mistake
   or attack upstream. `update` won't follow it unless you name the tag.
-- After updating, review the diff, run your tests, and run `lock` again.
+- After updating, review the diff and run your tests.
 
 ## Lock file
 
-`lock` writes Smalltalk: Metacello statements that you evaluate with
+`metacello.lock` works like `Cargo.lock`. Your baseline says what you want (a branch or a
+tag); the lock file says which commit that is. Commit it to git. It is in the root of the
+git repository (or in `dir` outside git), and one entry looks like this:
+
+```
+{
+	#name : 'XMLWriter',
+	#repository : 'github://pharo-contributions/XML-XMLWriter:v3.1.x/src',
+	#commit : '68489c67c22a433c4a0edd1c6e6610b33a1c4dad',
+	#dependencies : [
+		{
+			#name : 'OrderPreservingDictionary',
+			#repository : 'github://pharo-contributions/OrderPreservingDictionary:v1.6.x/src'
+		}
+	]
+}
+```
+
+The file is STON, the notation Pharo uses for its own metadata. It is sorted by name, so
+moving one dependency changes one entry.
+
+A lock file belongs to one directory of baselines. If your repository has several projects,
+give each its own file the first time; after that, the commands find the nearest one in
+`dir` or above it:
+
+```sh
+./pharo Pharo.image metacello-pin lock app/src --lockfile app/metacello.lock
+```
+
+| Command | What happens to the commits |
+|---|---|
+| `lock`, `load` | They stay. Only a project that is new, or whose ref you changed in the baseline, is resolved. If the baselines didn't change, and every project was found and its baseline could be read, GitHub isn't asked at all. |
+| `lock --locked`, `load --locked` | They stay, and the file isn't written. The command fails if the baselines changed since the last `lock`, or if a project has no commit, for example because GitHub didn't have it. With `load --baseline Name`, only the projects that `Name` needs count. |
+| `update` | Every branch moves to its newest commit. A ref that looks like a version, such as `v1.2.0`, stays unless GitHub has a branch of that name; if the tag points to another commit now, you get a warning. |
+| `update --package Name` | Only `Name` is resolved again. |
+| `update --package Name@ref` | `Name` moves to that tag, branch or SHA, and stays there until the next `update`, which goes back to the ref in the baseline. |
+
+A project whose SHA is written in a baseline keeps that SHA; `update` doesn't move it. If
+another baseline asks for the same project by a branch or tag, that request still moves.
+
+If GitHub can't be reached or one of your baselines has a syntax error, the command fails
+and `metacello.lock` stays as it was. A project that doesn't exist on GitHub is only a
+warning for `lock`; `load` stops before it loads anything.
+
+`load` locks every project, loads them, loads your baseline from `dir`, and saves the
+image. Use a new image each time the lock file changes: Metacello keeps code that is
+already loaded, so `load` stops when the image has another version of a locked project. It
+also fails, without saving the image, when classes of your project couldn't be loaded
+because a superclass is missing. If `dir` has several baselines, choose one with
+`--baseline Name`; only its dependencies are loaded.
+
+### Lock script
+
+`lock --output metacello.lock.st` also writes the lock as Smalltalk, for images without
+metacello-pin: Metacello statements that you evaluate with
 `CodeImporter evaluateFileNamed:`. Here is the output for aws-sdk-smalltalk v2.1.0,
 shortened:
 
@@ -171,7 +246,7 @@ shortened:
 "Generated by metacello-pin. Do not edit by hand.
  Evaluate this script, then load the project as usual."
 
-"Skipped, for another platform: BaselineOfAWS>>baseline: Cryptography (for #'pharo3.x')"
+"Skipped, for another platform: Cryptography, required by root (for #'pharo3.x')"
 
 "1. Lock every baseline at its commit."
 
@@ -196,6 +271,11 @@ smalltalkhub, say), which Metacello will load from wherever its baseline points,
 baseline in the tree; section 2 loads them, dependencies first. The comment after each
 repository gives the original ref and which baseline asked for it: `root` is your own baseline, and
 `pinned` means the ref was already a SHA.
+
+If a dependency requires your own project, the script starts with a `WARNING` that says so.
+The script can't lock your project, because only you know where you load it from: before you
+evaluate the script, lock it to that copy with
+`Metacello new baseline: 'MyProject'; repository: '...'; lock`. `load` does this itself.
 
 The script loads as well as locks because Metacello ignores a locked project that isn't
 loaded yet. Evaluate it, then load your project as usual (replace `MyProject` and its
@@ -242,8 +322,9 @@ script. `make screenshots` retakes these pictures
 
 ## Playground
 
-Everything the CLI and the GUI do is available from a Playground. First choose where the
-baselines come from:
+Most of what the CLI and the GUI do is available from a Playground. `load` is CLI only, and
+so is writing `metacello.lock` with `lock` and `update`. First choose where the baselines
+come from:
 
 ```smalltalk
 "Classes loaded in the image, as in the GUI. Commit the changes with Iceberg."
@@ -264,7 +345,7 @@ project outdated.                             "outdated"
 project update.                               "update"
 project updatePackage: 'NeoYAML'.             "update --package NeoYAML"
 project updatePackage: 'NeoYAML' to: 'v0.1.4'.    "update --package NeoYAML@v0.1.4"
-project lock.                                 "lock"
+project lock.                                 "show the lock script"
 project lock writeTo: 'metacello.lock.st' asFileReference.   "lock --output metacello.lock.st"
 ```
 
@@ -280,8 +361,7 @@ For example, `project outdated` prints:
 Inspect it (Ctrl+I) instead shows the references as objects (`occurrences`). The pin method
 is called `pinAll` because `Object>>pin` already means something else in Pharo.
 
-These ask GitHub with a new `MPinGitHubResolver` each time, which uses `GITHUB_TOKEN` when
-it is set. To use another resolver, send `project resolver: aResolver` first, or call
+These ask GitHub each time, with `GITHUB_TOKEN` when it is set. To use another resolver, send `project resolver: aResolver` first, or call
 `pinWith:`, `outdatedWith:`, `updateWith:` and `lockWith:` directly.
 
 `pinAll`, `update` and `updatePackage:` write immediately and there is no undo, so review
@@ -291,7 +371,7 @@ answers.
 ## Security
 
 `metacello-pin` writes code that you will run, and some of it comes from GitHub and from
-other projects' baselines. Review the lock script and the diffs from `pin` and `update`
+other projects' baselines. Review the lock file or script and the diffs from `pin` and `update`
 before you evaluate or merge them: a pin records whatever the ref pointed to at that
 moment. A pinned SHA gives you the same code every time; whether that code is safe is a
 separate question.

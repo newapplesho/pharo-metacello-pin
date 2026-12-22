@@ -15,7 +15,7 @@ Class {
 		'ref',
 		'path'
 	],
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Reading'
 }
 
 { #category : #'instance creation' }
@@ -101,9 +101,10 @@ MPinReference class >> isSafePath: aString [
 ]
 
 { #category : #testing }
-MPinReference >> isGitHub [
+MPinReference >> isSupported [
+	"Answer whether there is a resolver for my host."
 
-	^ scheme = 'github'
+	^ (MPinResolver classFor: self) notNil
 ]
 
 { #category : #testing }
@@ -187,6 +188,14 @@ MPinReference >> project [
 MPinReference >> projectKey [
 
 	^ owner , '/' , project
+]
+
+{ #category : #accessing }
+MPinReference >> repositoryKey [
+	"Answer my host and project, such as 'github://svenvc/neojson', in lowercase, as the hosts
+	ignore case."
+
+	^ (scheme , '://' , self projectKey) asLowercase
 ]
 
 { #category : #accessing }

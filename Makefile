@@ -33,8 +33,8 @@ check:  ## Report unpinned dependencies under DIR (exit 1 if any)
 pin:    ## Replace GitHub refs in BaselineOf* under DIR with commit SHAs
 	cd $(PHARO_DIR) && $(PHARO) metacello-pin pin $(DIR)
 
-lock:   ## Write metacello.lock.st for the transitive dependency tree under DIR
-	cd $(PHARO_DIR) && $(PHARO) metacello-pin lock $(DIR) --output ../metacello.lock.st
+lock:   ## Write metacello.lock for the transitive dependency tree under DIR
+	cd $(PHARO_DIR) && $(PHARO) metacello-pin lock $(DIR)
 
 outdated: ## List newer versions of the pinned refs under DIR (exit 1 if any)
 	cd $(PHARO_DIR) && $(PHARO) metacello-pin outdated $(DIR)

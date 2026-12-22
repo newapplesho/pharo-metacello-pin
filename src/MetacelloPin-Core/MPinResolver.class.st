@@ -3,12 +3,60 @@ I am the abstract interface for turning an `MPinReference` into a commit SHA, li
 tags of its repository, and reading a remote baseline source (Tonel or FileTree) at a
 commit. Subclasses implement `resolveSha:`, `defaultBranchOf:`, `listTags:`,
 `fetch:path:at:` and `listFiles:path:at:`; I build the rest on them.
+
+A subclass for a host also answers its `scheme`, such as `github`, on the class side, and the
+project of a git remote (`projectKeyOfRemote:`). Nothing else is needed to support a host:
+loading the subclass is enough.
 "
 Class {
 	#name : #MPinResolver,
 	#superclass : #Object,
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Hosts'
 }
+
+{ #category : #hosts }
+MPinResolver class >> classFor: aReference [
+	"Answer the resolver class for the host of aReference, or nil if it is not supported."
+
+	aReference scheme ifNil: [ ^ nil ].
+	^ self allSubclasses
+		  detect: [ :each | each scheme = aReference scheme ]
+		  ifNone: [ nil ]
+]
+
+{ #category : #'instance creation' }
+MPinResolver class >> default [
+	"Answer a resolver for references to any supported host."
+
+	^ MPinSchemeResolver new
+]
+
+{ #category : #hosts }
+MPinResolver class >> projectKeyOfRemote: aUrl [
+	"Answer 'owner/project' in lowercase for the URL of a git remote on my host, or nil for
+	any other remote."
+
+	^ nil
+]
+
+{ #category : #hosts }
+MPinResolver class >> repositoryKeyOfRemote: aUrl [
+	"Answer the MPinReference>>repositoryKey for the URL of a git remote, or nil if its host
+	is not supported."
+
+	self allSubclasses do: [ :each |
+		(each projectKeyOfRemote: aUrl) ifNotNil: [ :key |
+			^ each scheme , '://' , key ] ].
+	^ nil
+]
+
+{ #category : #hosts }
+MPinResolver class >> scheme [
+	"Answer the part before :// in the repository descriptions I resolve, or nil if I am not
+	for one host."
+
+	^ nil
+]
 
 { #category : #resolving }
 MPinResolver >> defaultBranchOf: aReference [
@@ -35,13 +83,13 @@ MPinResolver >> fetch: aReference path: aPath at: aSha [
 MPinResolver >> fetchFileTree: aReference baselineNamed: aProjectName at: aSha [
 	"Answer the FileTree instance method files of BaselineOf<aProjectName> at aSha, or nil
 	if there are none. Baselines often split their specs over several methods (baseline:
-	calling baselineCommon: and so on), so read up to maxFileTreeMethods of them; if the
-	directory cannot be listed, read baseline..st alone."
+	calling baselineCommon: and so on), so read up to maxFileTreeMethods of them; if there is
+	no such directory, try baseline..st alone."
 
 	| directory names files |
 	directory := (aReference fileTreeClassPathFor: aProjectName) , '/instance'.
 	names := [ self listFiles: aReference path: directory at: aSha ]
-		         on: Error
+		         on: MPinNotFoundError
 		         do: [ #( 'baseline..st' ) ].
 	names := (names select: [ :each | self class isFileTreeMethodFileName: each ]) sorted.
 	names := names first: (names size min: self maxFileTreeMethods).
@@ -61,6 +109,13 @@ MPinResolver class >> isFileTreeMethodFileName: aString [
 			  aString size <= 200 and: [
 				  aString allSatisfy: [ :each |
 					  (MPinReference isAsciiAlphaNumeric: each) or: [ '._' includes: each ] ] ] ] ]
+]
+
+{ #category : #resolving }
+MPinResolver >> hasBranch: aReference [
+	"Answer whether the ref of aReference names a branch."
+
+	self subclassResponsibility
 ]
 
 { #category : #resolving }
