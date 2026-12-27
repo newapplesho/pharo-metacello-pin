@@ -15,7 +15,7 @@ Class {
 		'ref',
 		'path'
 	],
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Reading'
 }
 
 { #category : #'instance creation' }
@@ -83,6 +83,15 @@ MPinReference class >> isAsciiAlphaNumeric: aCharacter [
 ]
 
 { #category : #testing }
+MPinReference class >> isBaselineName: aString [
+	"The name goes into the class name BaselineOf<name> and into file paths: allow only ASCII
+	letters and digits."
+
+	^ aString isEmptyOrNil not and: [
+		  aString allSatisfy: [ :each | self isAsciiAlphaNumeric: each ] ]
+]
+
+{ #category : #testing }
 MPinReference class >> isSafeName: aString [
 	"Owner, project and ref names end up in API and raw URLs: allow ASCII letters and
 	digits, '.', '_' and '-', but no '..'."
@@ -101,9 +110,10 @@ MPinReference class >> isSafePath: aString [
 ]
 
 { #category : #testing }
-MPinReference >> isGitHub [
+MPinReference >> isSupported [
+	"Answer whether there is a resolver for my host."
 
-	^ scheme = 'github'
+	^ (MPinResolver classFor: self) notNil
 ]
 
 { #category : #testing }
@@ -187,6 +197,14 @@ MPinReference >> project [
 MPinReference >> projectKey [
 
 	^ owner , '/' , project
+]
+
+{ #category : #accessing }
+MPinReference >> repositoryKey [
+	"Answer my host and project, such as 'github://svenvc/neojson', in lowercase, as the hosts
+	ignore case."
+
+	^ (scheme , '://' , self projectKey) asLowercase
 ]
 
 { #category : #accessing }

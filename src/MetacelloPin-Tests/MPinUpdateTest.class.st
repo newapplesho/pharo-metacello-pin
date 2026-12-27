@@ -192,19 +192,63 @@ MPinUpdateTest >> testUpdateOneProjectToRef [
 { #category : #'tests-update' }
 MPinUpdateTest >> testUpdateRecompilesInImage [
 
-	| baselineClass occurrences |
+	| baselineClass project occurrences |
 	baselineClass := BaselineOf newAnonymousSubclass.
 	baselineClass compile: MPinTestFixtures pinnedBaselineBody classified: 'baselines'.
-	occurrences := (MPinImageProject on: baselineClass) updateWith: (MPinUpdater new
-			                projectName: 'NeoYAML';
-			                update:
-				                (MPinUpdate label: 'v0.2.0' sha: MPinTestFixtures shaB kind: #tag);
+	project := MPinImageProject on: baselineClass.
+	occurrences := project updateWith: (MPinUpdater new
+			                update: (MPinUpdate label: 'v0.2.0' sha: MPinTestFixtures shaB kind: #tag)
+			                of: project occurrences first;
 			                yourself).
 	self assert: ((baselineClass >> #baseline:) sourceCode includesSubstring:
 			 'NeoYAML:' , MPinTestFixtures shaB , '/src'' "v0.2.0"').
 	self assert: (baselineClass >> #baseline:) protocolName equals: 'baselines'.
 	self assert: occurrences first statusString equals: 'updated'.
 	self assert: occurrences first note equals: 'v0.1.5 -> v0.2.0 (bbbbbbb)'
+]
+
+{ #category : #'tests-update' }
+MPinUpdateTest >> testUpdateLeavesSameNameFromOtherRepository [
+	"A SHA of one repository does not exist in the other."
+
+	| source baselineClass project updated |
+	source := 'baseline: spec
+	<baseline>
+	spec for: #''pharo12.x'' do: [
+		spec baseline: ''Foo'' with: [
+			spec repository: ''github://o/foo:' , MPinTestFixtures shaA , '/src'' "v1.0.0" ] ].
+	spec for: #''pharo13.x'' do: [
+		spec baseline: ''Foo'' with: [
+			spec repository: ''github://p/foo:' , MPinTestFixtures shaA , '/src'' "v1.0.0" ] ]'.
+	baselineClass := BaselineOf newAnonymousSubclass.
+	baselineClass compile: source.
+	project := MPinImageProject on: baselineClass.
+	project updateWith: (MPinUpdater new
+			 update: (MPinUpdate label: 'v2.0.0' sha: MPinTestFixtures shaB kind: #tag)
+			 of: project occurrences first;
+			 yourself).
+	updated := (baselineClass >> #baseline:) sourceCode.
+	self assert: (updated includesSubstring: 'o/foo:' , MPinTestFixtures shaB).
+	self assert: (updated includesSubstring: 'p/foo:' , MPinTestFixtures shaA , '/src'' "v1.0.0"')
+]
+
+{ #category : #'tests-update' }
+MPinUpdateTest >> testBugsAreNotReportedAsReferenceErrors [
+	"Only an MPinError is about the reference. A resolver that is nil is a bug."
+
+	| occurrences |
+	occurrences := self occurrences.
+	self
+		should: [ (MPinUpdateFinder resolver: nil) check: occurrences first ]
+		raise: MessageNotUnderstood.
+	self
+		should: [
+				(MPinPinner resolver: nil)
+					pinSource: MPinTestFixtures baselineBody
+					occurrences: (MPinScanner new
+							 scanMethodSource: MPinTestFixtures baselineBody
+							 owner: #BaselineOfSample) ]
+		raise: MessageNotUnderstood
 ]
 
 { #category : #'tests-update' }

@@ -1,6 +1,6 @@
 "
-I am a project read from a baseline class loaded in the image. Pinning and updating recompile the changed
-methods in place; commit the result with Iceberg afterwards.
+I am a project with one baseline class loaded in the image. Pinning and updating recompile the
+changed methods in place; commit the result with Iceberg afterwards.
 "
 Class {
 	#name : #MPinImageProject,
@@ -8,7 +8,7 @@ Class {
 	#instVars : [
 		'baselineClass'
 	],
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Reading'
 }
 
 { #category : #'instance creation' }
@@ -32,25 +32,7 @@ MPinImageProject >> baselineClass: aClass [
 ]
 
 { #category : #accessing }
-MPinImageProject >> occurrences [
+MPinImageProject >> sources [
 
-	^ self scanner scanClass: baselineClass
-]
-
-{ #category : #private }
-MPinImageProject >> rewrite: aMethod with: aRewriter [
-
-	| source occurrences newSource |
-	source := aMethod sourceCode.
-	occurrences := self scanner scanMethodSource: source owner: baselineClass name.
-	newSource := aRewriter pinSource: source occurrences: occurrences.
-	newSource = source ifFalse: [
-		baselineClass compile: newSource classified: aMethod protocolName ].
-	^ occurrences
-]
-
-{ #category : #private }
-MPinImageProject >> rewriteWith: aRewriter [
-
-	^ baselineClass methods flatCollect: [ :each | self rewrite: each with: aRewriter ]
+	^ { (MPinImageBaselineSource on: baselineClass) }
 ]

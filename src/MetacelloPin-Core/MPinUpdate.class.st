@@ -1,6 +1,7 @@
 "
-I am one version a pinned reference can move to: a ref name (`label`), the commit SHA it
+I am one version a reference can be pinned to: a ref name (`label`), the commit SHA it
 points at now, and a `kind`:
+- `#ref`, the tag or branch that the user or the baseline names;
 - `#tag`, a tag with a higher version than the pinned one;
 - `#branch`, the pinned branch, which has new commits;
 - `#movedTag`, the pinned tag itself, now at another commit. Tags should not move, so this
@@ -15,7 +16,7 @@ Class {
 		'sha',
 		'kind'
 	],
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Pinning'
 }
 
 { #category : #'instance creation' }

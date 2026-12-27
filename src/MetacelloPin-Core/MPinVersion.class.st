@@ -12,7 +12,7 @@ Class {
 		'name',
 		'numbers'
 	],
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Pinning'
 }
 
 { #category : #'instance creation' }

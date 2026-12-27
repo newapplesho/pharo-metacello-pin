@@ -1,13 +1,14 @@
 "
-I find `spec repository: ...` sends in a method source, a Tonel class file, a FileTree
-method file or a class loaded in the image. Each send becomes an `MPinOccurrence` with the
+I find `spec repository: ...` sends in a method source, a Tonel class file or a FileTree
+method file. Each send becomes an `MPinOccurrence` with the
 project name of the enclosing `spec baseline: 'Name' with: [ ... ]` and the platforms of
-the enclosing `spec for: ... do: [ ... ]` blocks.
+the enclosing `spec for: ... do: [ ... ]` blocks. For a method I cannot parse I signal
+`MPinUnparsableMethod` and go on.
 "
 Class {
 	#name : #MPinScanner,
 	#superclass : #Object,
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Reading'
 }
 
 { #category : #'file tree' }
@@ -71,18 +72,8 @@ MPinScanner >> assignCommentAfter: anIndex in: aSource to: anOccurrence [
 
 { #category : #private }
 MPinScanner >> assignPlatformsOf: aNode to: anOccurrence [
-	"Record the attributes of every spec for: ... do: block around aNode, innermost first.
-	Anything other than a literal symbol or array of symbols becomes nil, meaning any
-	platform."
 
-	| platforms current |
-	platforms := OrderedCollection new.
-	current := aNode parent.
-	[ current isNil ] whileFalse: [
-			(current isMessage and: [ current selector = #for:do: ]) ifTrue: [
-				platforms add: (self platformsIn: current arguments first) ].
-			current := current parent ].
-	anOccurrence platforms: platforms asArray
+	anOccurrence platforms: (MPinPlatforms blocks: (self platformsAround: aNode))
 ]
 
 { #category : #private }
@@ -97,13 +88,13 @@ MPinScanner >> enclosingSpecOf: aNode [
 	^ current
 ]
 
-{ #category : #private }
+{ #category : #testing }
 MPinScanner >> isRepositorySend: aNode [
 
 	^ aNode isMessage and: [ aNode selector = #repository: ]
 ]
 
-{ #category : #private }
+{ #category : #scanning }
 MPinScanner >> occurrenceFor: aNode in: aSource owner: anOwnerName selector: aSelector [
 
 	| argument occurrence |
@@ -123,11 +114,20 @@ MPinScanner >> occurrenceFor: aNode in: aSource owner: anOwnerName selector: aSe
 	^ occurrence
 ]
 
-{ #category : #scanning }
-MPinScanner >> scanClass: aClass [
+{ #category : #accessing }
+MPinScanner >> platformsAround: aNode [
+	"Answer the attributes of every spec for: ... do: block around aNode, innermost first.
+	Anything other than a literal symbol or array of symbols becomes nil, meaning any
+	platform."
 
-	^ aClass methods flatCollect: [ :method |
-		  self scanMethodSource: method sourceCode owner: aClass name ]
+	| platforms current |
+	platforms := OrderedCollection new.
+	current := aNode parent.
+	[ current isNil ] whileFalse: [
+			(current isMessage and: [ current selector = #for:do: ]) ifTrue: [
+				platforms add: (self platformsIn: current arguments first) ].
+			current := current parent ].
+	^ platforms
 ]
 
 { #category : #private }
@@ -147,13 +147,35 @@ MPinScanner >> scanFileTreeMethod: aString owner: anOwnerName [
 	^ self scanMethodSource: (self class fileTreeSourceIn: aString) owner: anOwnerName
 ]
 
+{ #category : #parsing }
+MPinScanner >> parse: aString owner: anOwnerName [
+	"Answer the syntax tree of the method source aString. If it cannot be parsed, signal
+	MPinUnparsableMethod, and answer nil if that is not handled."
+
+	^ [ RBParser parseMethod: aString ]
+		  on: Error
+		  do: [ :error |
+				  MPinUnparsableMethod signal: 'cannot parse ' , anOwnerName asString , '>>'
+						  , (aString lines ifEmpty: [ '' ] ifNotEmpty: [ :lines | lines first ]) ]
+]
+
+{ #category : #parsing }
+MPinScanner >> parseTonel: aString [
+	"Answer the definitions in a Tonel file, or signal MPinError. The file may come from a
+	remote repository, hence MPinSafeTonelParser."
+
+	^ [ MPinSafeTonelParser parseString: aString ]
+		  on: Error - MPinError
+		  do: [ :error |
+				  MPinError signal: 'cannot parse Tonel: '
+					  , (error messageText ifNil: [ error class name asString ]) ]
+]
+
 { #category : #scanning }
 MPinScanner >> scanMethodSource: aString owner: anOwnerName [
 
 	| ast |
-	ast := [ RBParser parseMethod: aString ]
-		       on: Error
-		       do: [ :error | nil ].
+	ast := self parse: aString owner: anOwnerName.
 	ast ifNil: [ ^ #(  ) ].
 	^ (ast allChildren select: [ :node | self isRepositorySend: node ]) collect: [ :node |
 		  self
@@ -163,6 +185,16 @@ MPinScanner >> scanMethodSource: aString owner: anOwnerName [
 			  selector: ast selector ]
 ]
 
+{ #category : #parsing }
+MPinScanner >> superclassNameIn: aString [
+	"Answer the superclass of the class in a Tonel file, or nil if it has no class."
+
+	^ (self parseTonel: aString)
+		  detect: [ :each | each isClassDefinition ]
+		  ifFound: [ :each | each superclassName asString ]
+		  ifNone: [ nil ]
+]
+
 { #category : #scanning }
 MPinScanner >> scanTonelString: aString [
 
@@ -170,10 +202,14 @@ MPinScanner >> scanTonelString: aString [
 		  self scanMethodSource: each source owner: each className ]
 ]
 
-{ #category : #scanning }
-MPinScanner >> tonelMethodsIn: aString [
-	"Tonel sources may come from remote repositories, hence MPinSafeTonelParser."
+{ #category : #parsing }
+MPinScanner >> tonelMethodSourcesIn: aString [
 
-	^ (MPinSafeTonelParser parseString: aString) select: [ :each |
-		  each isMethodDefinition ]
+	^ (self tonelMethodsIn: aString) collect: [ :each | each source ]
+]
+
+{ #category : #private }
+MPinScanner >> tonelMethodsIn: aString [
+
+	^ (self parseTonel: aString) select: [ :each | each isMethodDefinition ]
 ]

@@ -1,5 +1,6 @@
 "
-I load metacello-pin. Groups: Core (core and CLI), GUI, Tests, and default (all of them).
+I load metacello-pin. Groups: Core (everything but the GUI and the tests), GUI, Tests,
+and default (all of them).
 On Pharo 14 and 15, Core also loads MetacelloPin-Clap, the command line entry point for
 Clap (the command line framework of Pharo 14 and later).
 "
@@ -16,13 +17,17 @@ BaselineOfMetacelloPin >> baseline: spec [
 	spec for: #common do: [
 			spec
 				package: 'MetacelloPin-Core';
-				package: 'MetacelloPin-CLI' with: [ spec requires: #( 'MetacelloPin-Core' ) ];
-				package: 'MetacelloPin-GUI' with: [ spec requires: #( 'MetacelloPin-Core' ) ];
-				package: 'MetacelloPin-Tests' with: [ spec requires: #( 'MetacelloPin-Core' ) ].
+				package: 'MetacelloPin-GitHub' with: [ spec requires: #( 'MetacelloPin-Core' ) ];
+				package: 'MetacelloPin-Lock' with: [ spec requires: #( 'MetacelloPin-Core' ) ];
+				package: 'MetacelloPin-CLI' with: [ spec requires: #( 'MetacelloPin-Lock' ) ];
+				package: 'MetacelloPin-GUI' with: [ spec requires: #( 'MetacelloPin-Lock' ) ];
+				package: 'MetacelloPin-Tests'
+				with: [ spec requires: #( 'MetacelloPin-GitHub' 'MetacelloPin-CLI' 'MetacelloPin-GUI' ) ].
 			spec
-				group: 'Core' with: #( 'MetacelloPin-Core' 'MetacelloPin-CLI' );
+				group: 'Core'
+				with: #( 'MetacelloPin-Core' 'MetacelloPin-GitHub' 'MetacelloPin-Lock' 'MetacelloPin-CLI' );
 				group: 'GUI' with: #( 'Core' 'MetacelloPin-GUI' );
-				group: 'Tests' with: #( 'Core' 'MetacelloPin-Tests' );
+				group: 'Tests' with: #( 'GUI' 'MetacelloPin-Tests' );
 				group: 'default' with: #( 'GUI' 'Tests' ) ].
 	spec
 		for: #( #'pharo14.x' #'pharo15.x' )

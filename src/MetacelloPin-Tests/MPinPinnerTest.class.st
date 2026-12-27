@@ -72,5 +72,5 @@ MPinPinnerTest >> testUnresolvableReferenceIsReported [
 		          occurrences: occurrences.
 	self assert: pinned equals: source.
 	self assert: occurrences first statusString equals: 'error'.
-	self assert: (occurrences first errorMessage includesSubstring: 'unknown ref')
+	self assert: (occurrences first note includesSubstring: 'unknown ref')
 ]

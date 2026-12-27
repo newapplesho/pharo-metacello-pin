@@ -10,7 +10,7 @@ makes Metacello load every dependency at those SHAs. `Save...` writes it to a fi
 choose, and the label above the script says whether it is saved. `Pin`, `Lock` and
 `Outdated` stay disabled until there is work for them.
 
-`Outdated` asks GitHub for newer versions of the pinned references. Select an outdated row,
+`Outdated` looks for newer versions of the pinned references. Select an outdated row,
 pick a version under the table and press `Update` to move the pin in the image.
 "
 Class {
@@ -31,7 +31,8 @@ Class {
 		'outdatedButton',
 		'versionList',
 		'updateButton',
-		'checkResolver'
+		'checkResolver',
+		'resolver'
 	],
 	#category : #'MetacelloPin-GUI'
 }
@@ -101,6 +102,15 @@ MPinPresenter >> defaultLayout [
 		  yourself
 ]
 
+{ #category : #testing }
+MPinPresenter >> hasReferencesToLock [
+	"Inherited references count too: the table does not show them, but Lock follows them."
+
+	^ self selectedProject
+		  ifNil: [ false ]
+		  ifNotNil: [ :project | project occurrencesRead notEmpty ]
+]
+
 { #category : #initialization }
 MPinPresenter >> initializeOccurrenceTable [
 
@@ -157,7 +167,7 @@ MPinPresenter >> initializeButtons [
 		              yourself.
 	outdatedButton := self newButton
 		                  label: 'Outdated';
-		                  help: 'Ask GitHub for newer versions of the pinned references';
+		                  help: 'Look for newer versions of the pinned references';
 		                  enabled: false;
 		                  yourself.
 	versionList := self newDropList
@@ -195,7 +205,12 @@ MPinPresenter >> initializeWindow: aWindowPresenter [
 MPinPresenter >> lock [
 
 	self selectedProject ifNil: [ ^ self ].
-	lockfile := self selectedProject lockWith: self resolver.
+	lockfile := [ self selectedProject lockWith: self resolver ]
+		            on: MPinError
+		            do: [ :error |
+				            self resetLockPane.
+				            lockLabel label: 'Could not lock: ' , error messageText.
+				            ^ self ].
 	lockText text: lockfile script.
 	lockLabel label:
 		'Lock script for ' , baselineList selectedItem name , ': not saved to a file yet.'.
@@ -230,7 +245,7 @@ MPinPresenter >> pin [
 	self selectedProject ifNil: [ ^ self ].
 	occurrences := self selectedProject pinWith: self resolver.
 	self show: occurrences.
-	(occurrences anySatisfy: [ :each | each resolvedSha notNil ]) ifTrue: [
+	(occurrences anySatisfy: [ :each | each wasChanged ]) ifTrue: [
 			statusLabel label:
 				statusLabel label , ' Changed in this image only: commit it with Iceberg.' ]
 ]
@@ -258,7 +273,7 @@ MPinPresenter >> show: aCollectionOfOccurrences [
 	occurrenceTable items: aCollectionOfOccurrences.
 	self showVersionsOf: nil.
 	statusLabel label: (self summaryOf: aCollectionOfOccurrences).
-	lockButton enabled: aCollectionOfOccurrences notEmpty.
+	lockButton enabled: self hasReferencesToLock.
 	outdatedButton enabled:
 		(aCollectionOfOccurrences anySatisfy: [ :each | each canBeUpdated ]).
 	pinButton enabled:
@@ -294,16 +309,18 @@ MPinPresenter >> update [
 	"Move the selected reference to the chosen version, then check again so the table shows
 	what is still outdated."
 
-	| occurrence choice |
+	| occurrence choice occurrences |
 	occurrence := occurrenceTable selectedItem ifNil: [ ^ self ].
 	choice := versionList selectedItem ifNil: [ ^ self ].
-	self selectedProject updateWith: ((MPinUpdater resolver: checkResolver)
-			 projectName: occurrence projectName;
-			 update: choice;
-			 yourself).
+	occurrences := self selectedProject updateWith: ((MPinUpdater resolver: checkResolver)
+			                update: choice of: occurrence;
+			                yourself).
 	self showChecked: (self selectedProject outdatedWith: checkResolver).
-	statusLabel label: 'Updated ' , occurrence projectName , ' to ' , choice label
-		, ' in this image only: commit it with Iceberg, then Lock again.'
+	statusLabel label: ((occurrences anySatisfy: [ :each | each wasChanged ])
+			 ifTrue: [
+					 'Updated ' , occurrence projectName , ' to ' , choice label
+					 , ' in this image only: commit it with Iceberg, then Lock again.' ]
+			 ifFalse: [ 'Nothing updated: the baseline has changed since Outdated ran.' ])
 ]
 
 { #category : #layout }
@@ -322,10 +339,9 @@ MPinPresenter >> updateLayout [
 { #category : #private }
 MPinPresenter >> waitsForPin: anOccurrence [
 	"Answer whether Pin would still change anOccurrence. needsPin alone is not enough: after
-	Pin, the occurrence still holds its old reference, so needsPin stays true. Pin sets
-	resolvedSha instead."
+	Pin, the occurrence still holds its old reference, so needsPin stays true."
 
-	^ anOccurrence needsPin and: [ anOccurrence resolvedSha isNil ]
+	^ anOccurrence needsPin and: [ anOccurrence wasChanged not ]
 ]
 
 { #category : #private }
@@ -335,8 +351,10 @@ MPinPresenter >> summaryOf: aCollectionOfOccurrences [
 	| baseline |
 	baseline := baselineList selectedItem ifNil: [ ^ 'Select a baseline on the left.' ].
 	aCollectionOfOccurrences ifEmpty: [
-			^ baseline name asString
-			  , ' has no spec repository: references, so there is nothing to pin or lock.' ].
+			^ baseline name asString , (self hasReferencesToLock
+				   ifTrue: [
+				   ' has no spec repository: references of its own. Press Lock to lock the inherited ones.' ]
+				   ifFalse: [ ' has no spec repository: references, so there is nothing to pin or lock.' ]) ].
 	^ baseline name asString , ': ' , (self countsOf: aCollectionOfOccurrences)
 	  , (self nextStepsFor: aCollectionOfOccurrences)
 ]
@@ -359,8 +377,7 @@ MPinPresenter >> nextStepsFor: aCollectionOfOccurrences [
 MPinPresenter >> waitsForCheck: anOccurrence [
 	"Answer whether Outdated has yet to look at anOccurrence."
 
-	^ anOccurrence canBeUpdated and: [
-		  anOccurrence updates isNil and: [ anOccurrence errorMessage isNil ] ]
+	^ anOccurrence canBeUpdated and: [ anOccurrence outcome isNil ]
 ]
 
 { #category : #private }
@@ -383,8 +400,15 @@ MPinPresenter >> repositoryLabelOf: anOccurrence [
 
 { #category : #accessing }
 MPinPresenter >> resolver [
+	"Answer a new resolver each time, so that it sees the tags there are now."
 
-	^ MPinGitHubResolver new
+	^ resolver ifNil: [ MPinResolver default ]
+]
+
+{ #category : #accessing }
+MPinPresenter >> resolver: aResolver [
+
+	resolver := aResolver
 ]
 
 { #category : #actions }

@@ -34,25 +34,10 @@ MPinLockerTest >> testWriteToReplacesFileWithoutLeavingTemporaryFile [
 ]
 
 { #category : #running }
-MPinLockerTest >> awsBaseline [
-
-	^ MPinTestFixtures tonelClassNamed: 'BaselineOfAWS' body: 'baseline: spec [
-	spec baseline: ''GoogleCloud'' with: [
-		spec repository: ''github://newapplesho/google-cloud-smalltalk:v0.0.8/src'' ].
-	spec baseline: ''NeoYAML'' with: [
-		spec repository: ''github://newapplesho/NeoYAML:main/src'' ]'
-]
-
-{ #category : #running }
 MPinLockerTest >> setUp [
 
 	super setUp.
-	resolver := MPinTestFixtures stubResolver
-		            at: 'newapplesho/google-cloud-smalltalk@v0.0.8'
-		            sha: MPinTestFixtures shaC;
-		            at: 'newapplesho/NeoYAML@main' sha: MPinTestFixtures shaA;
-		            baselineNamed: 'AWS' source: self awsBaseline;
-		            yourself
+	resolver := MPinTestFixtures lockResolver
 ]
 
 { #category : #'tests-locking' }
@@ -74,7 +59,7 @@ MPinLockerTest >> testLocksTransitiveDependencies [
 		assert: (lockfile entries collect: [ :each | each name ]) asArray
 		equals: #( 'GoogleCloud' 'NeoYAML' 'AWS' 'DuckDB' ).
 	entry := lockfile entryNamed: 'GoogleCloud'.
-	self assert: entry requiredBy equals: 'AWS'.
+	self assert: (lockfile plan requirerOf: entry) equals: 'AWS'.
 	self
 		assert: entry pinnedUrl
 		equals:
@@ -111,5 +96,5 @@ MPinLockerTest >> testWarnsAboutUnreadableAndUnsupported [
 	self assert:
 		(warnings anySatisfy: [ :each | each includesSubstring: 'BaselineOfNeoYAML' ]).
 	self assert:
-		(warnings anySatisfy: [ :each | each beginsWith: 'not locked: BaselineOfSample' ])
+		(warnings anySatisfy: [ :each | each beginsWith: 'not locked: Twilio-Core, required by root' ])
 ]

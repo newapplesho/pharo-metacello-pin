@@ -1,7 +1,8 @@
 "
 I am a stub: I take the place of `MPinGitHubResolver` in tests and never use the network.
 Tests fill my dictionaries with the SHAs, tags, default branch and remote baseline sources
-I answer. For a ref they did not add, `resolveSha:` signals `MPinError`.
+I answer. For a ref they did not add, `resolveSha:` signals `MPinNotFoundError`, and after
+`disconnect` everything signals `MPinError`, like GitHub without a connection.
 "
 Class {
 	#name : #MPinStubResolver,
@@ -11,7 +12,10 @@ Class {
 		'sources',
 		'defaultBranch',
 		'tags',
-		'fileTreeSources'
+		'fileTreeSources',
+		'branches',
+		'isDisconnected',
+		'resolved'
 	],
 	#category : #'MetacelloPin-Tests'
 }
@@ -24,9 +28,34 @@ MPinStubResolver >> at: aKey sha: aSha [
 ]
 
 { #category : #accessing }
+MPinStubResolver >> branch: aKey [
+	"aKey is 'owner/project@branch'. Other refs are not branches."
+
+	branches add: aKey
+]
+
+{ #category : #accessing }
 MPinStubResolver >> baselineNamed: aProjectName source: aString [
 
 	sources at: aProjectName put: aString
+]
+
+{ #category : #private }
+MPinStubResolver >> checkConnection [
+
+	isDisconnected ifTrue: [ MPinError signal: 'no connection' ]
+]
+
+{ #category : #simulating }
+MPinStubResolver >> disconnect [
+
+	isDisconnected := true
+]
+
+{ #category : #accessing }
+MPinStubResolver >> removeBaselineNamed: aProjectName [
+
+	sources removeKey: aProjectName
 ]
 
 { #category : #resolving }
@@ -44,6 +73,7 @@ MPinStubResolver >> defaultBranchOf: aReference [
 { #category : #resolving }
 MPinStubResolver >> fetch: aReference baselineNamed: aProjectName at: aSha [
 
+	self checkConnection.
 	^ sources at: aProjectName ifAbsent: [ nil ]
 ]
 
@@ -74,6 +104,13 @@ MPinStubResolver >> listFiles: aReference path: aPath at: aSha [
 	^ #(  )
 ]
 
+{ #category : #resolving }
+MPinStubResolver >> hasBranch: aReference [
+
+	self checkConnection.
+	^ branches includes: aReference projectKey , '@' , aReference ref
+]
+
 { #category : #initialization }
 MPinStubResolver >> initialize [
 
@@ -82,7 +119,10 @@ MPinStubResolver >> initialize [
 	sources := Dictionary new.
 	tags := Dictionary new.
 	fileTreeSources := Dictionary new.
-	defaultBranch := 'main'
+	branches := Set new.
+	resolved := Bag new.
+	defaultBranch := 'main'.
+	isDisconnected := false
 ]
 
 { #category : #resolving }
@@ -98,10 +138,19 @@ MPinStubResolver >> project: aProjectKey tags: aCollectionOfAssociations [
 	tags at: aProjectKey put: aCollectionOfAssociations
 ]
 
+{ #category : #accessing }
+MPinStubResolver >> resolved [
+	"Answer the project keys that resolveSha: was asked for, once for each time."
+
+	^ resolved
+]
+
 { #category : #resolving }
 MPinStubResolver >> resolveSha: aReference [
 
+	self checkConnection.
+	resolved add: aReference projectKey.
 	^ shas
 		  at: aReference projectKey , '@' , aReference refOrHead
-		  ifAbsent: [ MPinError signal: 'unknown ref ' , aReference url ]
+		  ifAbsent: [ MPinNotFoundError signal: 'unknown ref ' , aReference url ]
 ]

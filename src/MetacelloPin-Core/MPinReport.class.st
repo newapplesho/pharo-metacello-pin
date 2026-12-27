@@ -11,7 +11,7 @@ Class {
 	#instVars : [
 		'occurrences'
 	],
-	#category : #'MetacelloPin-Core'
+	#category : #'MetacelloPin-Core-Pinning'
 }
 
 { #category : #'instance creation' }
@@ -22,10 +22,11 @@ MPinReport class >> on: aCollection [
 		  yourself
 ]
 
-{ #category : #enumerating }
-MPinReport >> do: aBlock [
+{ #category : #accessing }
+MPinReport >> changesOnly [
+	"Answer a report with only the references that changed or failed."
 
-	occurrences do: aBlock
+	^ self class on: (occurrences select: [ :each | each wasChanged or: [ each hasFailed ] ])
 ]
 
 { #category : #accessing }

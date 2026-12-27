@@ -105,7 +105,9 @@ MPinPlatformAndPackageTest >> testLockFollowsFileTreeBaseline [
 	self
 		assert: (lockfile entries collect: [ :each | each name ]) asArray
 		equals: #( 'NeoYAML' 'AWS' ).
-	self assert: (lockfile entryNamed: 'NeoYAML') requiredBy equals: 'AWS'.
+	self
+		assert: (lockfile plan requirerOf: (lockfile entryNamed: 'NeoYAML'))
+		equals: 'AWS'.
 	self deny: (lockfile warnings anySatisfy: [ :each | each includesSubstring: 'BaselineOfAWS' ])
 ]
 
@@ -121,7 +123,7 @@ MPinPlatformAndPackageTest >> testLockWarnsAboutUnpinnedPackageOnly [
 		            with: MPinStubResolver new.
 	self assert: lockfile entries isEmpty.
 	self assert: lockfile warnings size equals: 1.
-	self assert: (lockfile warnings first includesSubstring: 'package Foo-Core').
+	self assert: (lockfile warnings first includesSubstring: 'not locked: Foo-Core').
 	self assert: (lockfile warnings first includesSubstring: 'pin it in its baseline')
 ]
 
@@ -135,10 +137,10 @@ MPinPlatformAndPackageTest >> testLockSkipsOtherPlatforms [
 		assert: (lockfile entries collect: [ :each | each name ]) asSet
 		equals: #( 'AWS' 'NeoYAML' ) asSet.
 	self assert: lockfile skipped size equals: 2.
-	self assert: (lockfile skipped first includesSubstring: 'DuckDB (for #gemstone)').
+	self assert: (lockfile skipped first includesSubstring: 'DuckDB, required by root (for #gemstone)').
 	script := lockfile script.
 	self assert:
-		(script includesSubstring: '"Skipped, for another platform: BaselineOfSample>>baseline: DuckDB').
+		(script includesSubstring: '"Skipped, for another platform: DuckDB, required by root').
 	self shouldnt: [ RBParser parseExpression: script ] raise: Error
 ]
 
@@ -173,7 +175,7 @@ MPinPlatformAndPackageTest >> testScannerRecordsPlatforms [
 	| occurrences pharo13 |
 	occurrences := self occurrencesIn: self platformBaseline.
 	self
-		assert: (occurrences collect: [ :each | each platforms ]) asArray
+		assert: (occurrences collect: [ :each | each platforms blocks ]) asArray
 		equals: {
 				{ #( #common ) }.
 				{ #( #'pharo13.x' ). #( #common ) }.
@@ -181,11 +183,11 @@ MPinPlatformAndPackageTest >> testScannerRecordsPlatforms [
 				{ #( #'pharo3.x' #'pharo4.x' ) } }.
 	pharo13 := #( #common #pharo #'pharo13.x' ).
 	self
-		assert: (occurrences collect: [ :each | each appliesTo: pharo13 ]) asArray
+		assert: (occurrences collect: [ :each | each platforms appliesTo: pharo13 ]) asArray
 		equals: #( true true false false ).
-	self deny: (occurrences second appliesTo: #( #common #pharo #'pharo12.x' )).
-	self assert: occurrences first platformLabel isNil.
-	self assert: occurrences third platformLabel equals: '#gemstone'.
+	self deny: (occurrences second platforms appliesTo: #( #common #pharo #'pharo12.x' )).
+	self assert: occurrences first platforms label isEmpty.
+	self assert: occurrences third platforms label equals: '#gemstone'.
 	self assert: (occurrences third printString endsWith: '(for #gemstone)')
 ]
 
@@ -197,6 +199,93 @@ MPinPlatformAndPackageTest >> testUnknownPlatformAppliesEverywhere [
 	spec for: self platformName do: [
 		spec baseline: ''Foo'' with: [ spec repository: ''github://o/foo:main/src'' ] ]')
 		              first.
-	self assert: occurrence platforms equals: #( nil ).
-	self assert: (occurrence appliesTo: #( #common ))
+	self assert: occurrence platforms blocks equals: #( nil ).
+	self assert: (occurrence platforms appliesTo: #( #common ))
+]
+
+{ #category : #running }
+MPinPlatformAndPackageTest >> refsLockedIn: aSource [
+	"Answer the ref chosen for NeoYAML on Pharo 13."
+
+	| resolver |
+	resolver := MPinTestFixtures stubResolver
+		            at: 'newapplesho/NeoYAML@v0.2.0' sha: MPinTestFixtures shaD;
+		            yourself.
+	^ (self lock: aSource with: resolver) entries collect: [ :each | each reference ref ]
+]
+
+{ #category : #'tests-platform' }
+MPinPlatformAndPackageTest >> testMostSpecificPlatformWins [
+	"Metacello chooses the same on Pharo 12 to 15: v0.2.0 in each of these."
+
+	| old new |
+	old := 'spec baseline: ''NeoYAML'' with: [
+		spec repository: ''github://newapplesho/NeoYAML:v0.1.5/src'' ]'.
+	new := old copyReplaceAll: 'v0.1.5' with: 'v0.2.0'.
+	{
+		('spec for: #common do: [ {1} ]. spec for: #''pharo13.x'' do: [ {2} ]').
+		('spec for: #''pharo13.x'' do: [ {2} ]. spec for: #common do: [ {1} ]').
+		('spec for: #common do: [ {1} ]. spec for: #common do: [ {2} ]').
+		('spec for: #common do: [ {2} ]. {1}').
+		('spec for: #( #common #''pharo13.x'' ) do: [ {2} ]. spec for: #pharo do: [ {1} ]').
+		('spec for: #''pharo13.x'' do: [ spec for: #common do: [ {1} ] ]. spec for: #pharo do: [ {2} ]') }
+		do: [ :each |
+			self
+				assert:
+				(self refsLockedIn: 'baseline: spec
+	' , (each format: { old. new })) asArray
+				equals: #( 'v0.2.0' ) ]
+]
+
+{ #category : #'tests-package' }
+MPinPlatformAndPackageTest >> testPackageNamedLikeTheProjectIsNotTheProject [
+
+	| lockfile |
+	lockfile := self lock: 'baseline: spec
+	<baseline>
+	spec for: #common do: [
+		spec package: ''Sample'' with: [
+			spec repository: ''github://newapplesho/twilio:main/src'' ] ]' with: MPinTestFixtures stubResolver.
+	{ lockfile. (MPinLockfile fromString: lockfile ston) } do: [ :each |
+			| plan |
+			plan := each planFor: 'Sample'.
+			self deny: plan requiresRoot.
+			self assert: plan warnings size equals: 1.
+			self assert: (plan warnings first beginsWith: 'not locked: Sample, required by root') ]
+]
+
+{ #category : #'tests-package' }
+MPinPlatformAndPackageTest >> testCommitOfPinnedPackageCountsForItsRepository [
+	"load checks that every package of a repository came from a locked commit. A package that
+	a baseline asks for by SHA is one."
+
+	| lockfile |
+	lockfile := self lock: 'baseline: spec
+	<baseline>
+	spec baseline: ''AWS'' with: [
+		spec repository: ''github://newapplesho/aws-sdk-smalltalk/src'' ].
+	spec package: ''AWS-Extras'' with: [
+		spec repository: ''github://newapplesho/aws-sdk-smalltalk:' , MPinTestFixtures shaD
+		, '/src'' ]' with: MPinTestFixtures stubResolver.
+	{ lockfile. (MPinLockfile fromString: lockfile ston) } do: [ :each |
+			| plan |
+			plan := each planFor: 'Sample'.
+			self deny: (plan warnings anySatisfy: [ :warning | warning includesSubstring: 'AWS-Extras' ]).
+			self
+				assert: (MPinLoader new lockedCommitsOf: (plan entryNamed: 'AWS') in: plan) asSet
+				equals: { MPinTestFixtures shaA. MPinTestFixtures shaD } asSet ]
+]
+
+{ #category : #'tests-package' }
+MPinPlatformAndPackageTest >> testEmptyNameIsNotLocked [
+
+	| lockfile |
+	lockfile := self lock: 'baseline: spec
+	<baseline>
+	spec baseline: '''' with: [
+		spec repository: ''github://newapplesho/NeoYAML:v0.1.5/src'' ]' with: MPinTestFixtures stubResolver.
+	lockfile := MPinLockfile fromString: lockfile ston.
+	self assert: lockfile projects isEmpty.
+	self assert: ((lockfile planFor: 'Sample') warnings anySatisfy: [ :each |
+			 each includesSubstring: 'baseline name must be alphanumeric' ])
 ]
