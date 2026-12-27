@@ -49,10 +49,16 @@ MPinFileBaselineSource >> repository [
 
 { #category : #testing }
 MPinFileBaselineSource >> isBaselineClass [
-	"Answer whether my superclasses lead to BaselineOf, or to a baseline outside the project.
-	A class whose name starts with BaselineOf can be something else, such as a test."
+	"Answer whether my superclasses lead to BaselineOf, or to a class outside the project that
+	can be a baseline. A class whose name starts with BaselineOf can be something else, such as
+	a test. Only a superclass in this image that is not a baseline, such as TestCase, rules a
+	class out: one that is not here may be a shared baseline in another package."
 
-	^ (self withSuperclassSources last superclassName ifNil: [ '' ]) beginsWith: 'BaselineOf'
+	| name superclass |
+	name := self withSuperclassSources last superclassName ifNil: [ ^ false ].
+	(name beginsWith: 'BaselineOf') ifTrue: [ ^ true ].
+	superclass := Smalltalk globals at: name asSymbol ifAbsent: [ ^ true ].
+	^ superclass isClass and: [ superclass includesBehavior: BaselineOf ]
 ]
 
 { #category : #initialization }

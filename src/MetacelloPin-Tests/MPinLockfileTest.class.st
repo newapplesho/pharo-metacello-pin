@@ -702,3 +702,36 @@ MPinLockfileTest >> testUpdateMovesRequestThatAnotherBaselinePins [
 				lock: occurrences allButFirst ]
 		raise: MPinError
 ]
+
+{ #category : #'tests-locking' }
+MPinLockfileTest >> testRemoteBaselineFromSuperclassIsWarned [
+	"lock reads only the class of a dependency's baseline. What comes from its superclass is
+	missing, so the entry gets a warning."
+
+	| inherited |
+	resolver baselineNamed: 'AWS' source: (MPinTestFixtures
+			 tonelClassNamed: 'BaselineOfAWS'
+			 body: 'helper: spec [').
+	self assert: ((self lock entryNamed: 'AWS') warning includesSubstring: 'no <baseline> method').
+	inherited := MPinTestFixtures tonelClassNamed: 'BaselineOfAWS' body: 'baseline: spec [
+	<baseline>
+	super baseline: spec'.
+	resolver baselineNamed: 'AWS' source: (inherited
+			 copyReplaceAll: '#superclass : #BaselineOf,'
+			 with: '#superclass : #BaselineOfAWSCommon,').
+	self assert:
+		((self lock entryNamed: 'AWS') warning includesSubstring: 'superclass BaselineOfAWSCommon')
+]
+
+{ #category : #'tests-locking' }
+MPinLockfileTest >> testMissingProjectIsAskedForOnce [
+	"The locker walks the tree once for all baselines and once for each; a project that does
+	not exist is asked for only the first time."
+
+	| missing |
+	missing := MPinDependency name: 'Gone' repository: 'github://o/gone:main/src'.
+	(MPinLocker resolver: resolver) lockBaselines: {
+			(MPinBaseline name: 'A' dependencies: { missing }).
+			(MPinBaseline name: 'B' dependencies: { missing }) }.
+	self assert: (resolver resolved occurrencesOf: 'o/gone') equals: 1
+]

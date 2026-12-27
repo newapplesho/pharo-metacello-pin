@@ -230,7 +230,7 @@ For Playground code, `MPinProject` also has shortcuts named after the CLI comman
 `check`, `pinAll`, `outdated`, `update`, `updatePackage:`, `updatePackage:to:` and `lock`.
 They use `MPinResolver default` unless `resolver:` set another one. `lock` answers an
 `MPinLockfile`, and the others an `MPinReport`, which prints each reference and its note. The
-CLI prints through `MPinReport` too, so the two outputs can't drift apart.
+CLI prints through `MPinReport` too, so both print the same lines.
 
 | Class | Reads | `pin` and `update` write |
 |-------|-------|--------------|
@@ -239,10 +239,11 @@ CLI prints through `MPinReport` too, so the two outputs can't drift apart.
 | `MPinImageBaselineSource` | The methods of a `BaselineOf` subclass in the image | Each changed method, recompiled in its protocol (commit the change with Iceberg) |
 
 `MPinDirectoryProject` looks for both kinds of files in its directory and below, except in
-hidden folders and `pharo-local`. A class counts only if its superclasses lead to `BaselineOf`,
-so a test class named `BaselineOfMyProjectTest` is not a baseline. `MPinImageProject` has one class. The two file formats share
-the superclass `MPinFileBaselineSource`, which finds the superclass of a baseline among the
-other baselines of the directory.
+hidden folders and `pharo-local`. A class counts only if its superclasses can lead to
+`BaselineOf` (an unknown superclass can), so a test class named `BaselineOfMyProjectTest` is
+not a baseline. `MPinImageProject` has one class. The two file formats share the superclass
+`MPinFileBaselineSource`, which finds the superclass of a baseline among the other baselines
+of the directory.
 
 A baseline can inherit from another one. `check` and `pin` look at each class alone, since the
 superclass has its own line in the report. `lock` needs what Metacello would load, so
@@ -427,15 +428,17 @@ Then, for each request in the queue:
    `spec project:`, a repository that is not a string literal, a malformed description, or a
    `spec package: ... with:` that isn't pinned, because Metacello locks projects, not
    packages. A pinned one goes into the plan's `packages`, so that `MPinLoader` accepts its
-   commit for the packages of its repository. If a project request names another baseline of your project, such as one at
-   `tonel://...`, the walker goes on with that baseline instead.
+   commit for the packages of its repository. If a project request names another baseline
+   of your project, such as one at `tonel://...`, the walker goes on with that baseline
+   instead.
 3. If the plan already has that project, it keeps the entry (the one closest to the root)
    and adds a `conflict:` warning when the request names another repository or ref.
 4. Otherwise it asks the locker for the `MPinLockEntry`. The locker gets the commit from
    `MPinCommitChooser`, downloads the project's baseline at that commit and runs it with
-   `MPinBaselineRun`, without its superclasses. It
-   tries the Tonel file `BaselineOf<Name>/BaselineOf<Name>.class.st` first. Without one, it
-   reads the baseline in FileTree: the resolver lists
+   `MPinBaselineRun`, without its superclasses. If specs may come from a superclass (no
+   method to start from, or a Tonel class whose superclass isn't `BaselineOf`), the entry
+   gets a `#warning`. It tries the Tonel file `BaselineOf<Name>/BaselineOf<Name>.class.st`
+   first. Without one, it reads the baseline in FileTree: the resolver lists
    `BaselineOf<Name>.package/BaselineOf<Name>.class/instance/` with the GitHub contents API
    and downloads each method file (`fetchFileTree:baselineNamed:at:`), since a baseline such
    as Seaside's calls many other methods from `baseline:`. If there is no such directory, it
@@ -467,7 +470,7 @@ using it for another one signals `MPinError`.
 projects under `#projects`. The lock file is up to date if the baselines still ask for the
 same and every request on this platform has a commit (`isUpToDateWith:`). The order of the
 requests only counts between those for the same project, where the last one can win. The
-commits fix everything below them, so no network is needed, and the locker answers the file
+commits pin everything below them, so no network is needed, and the locker answers the file
 as it is. `--locked` makes the same two checks; `load --locked` checks only the plan of the
 baseline it loads.
 
@@ -487,9 +490,9 @@ the baseline always stays; `update:to:` fails only if every request for that nam
 
 Entries that only another platform needs stay as they are (`entriesForOtherPlatforms:`). That
 includes a version that lost a conflict on this platform, since it may be the one to load on
-another. When a project that was
-locked before isn't found, or a baseline can't be read in full and a project would disappear
-from the lock, the locker signals `MPinError` and `metacello.lock` stays as it was.
+another. When a project that was locked before isn't found, or a baseline can't be read in
+full and a project would disappear from the lock, the locker signals `MPinError` and
+`metacello.lock` stays as it was.
 
 #### The lock script
 
@@ -633,9 +636,9 @@ in its own package like `MetacelloPin-GitHub`. It implements:
 
 - on the class side, `scheme` (such as `'gitlab'`) and `projectKeyOfRemote:` (the URL of a git
   remote to `owner/project`, for `load`);
-- `resolveSha:` (ref to SHA), `listTags:` (tag names and their SHAs), `hasBranch:`, `defaultBranchOf:`,
-  `fetch:path:at:` (download a file) and `listFiles:path:at:` (list a directory, for
-  FileTree).
+- `resolveSha:` (ref to SHA), `listTags:` (tag names and their SHAs), `hasBranch:`,
+  `defaultBranchOf:`, `fetch:path:at:` (download a file) and `listFiles:path:at:` (list a
+  directory, for FileTree).
 
 Nothing else changes: `MPinResolver class>>classFor:` finds the subclass by its scheme.
 

@@ -68,7 +68,7 @@ MPinLockfileReader >> checkRequest: aDependency [
 	self
 		check: (aDependency isPackage
 				 ifTrue: [ MPinReference isSafeName: aDependency name ]
-				 ifFalse: [ self isBaselineName: aDependency name ])
+				 ifFalse: [ MPinReference isBaselineName: aDependency name ])
 		description: 'not a valid #name: ' , aDependency name.
 	reference := aDependency reference.
 	self
@@ -112,13 +112,6 @@ MPinLockfileReader >> checkCommitOf: anEntry [
 		self
 			check: anEntry reference ref = anEntry sha
 			description: anEntry name , ' has another #commit than its #repository' ]
-]
-
-{ #category : #testing }
-MPinLockfileReader >> isBaselineName: aString [
-
-	^ aString notEmpty and: [
-		  aString allSatisfy: [ :each | MPinReference isAsciiAlphaNumeric: each ] ]
 ]
 
 { #category : #testing }

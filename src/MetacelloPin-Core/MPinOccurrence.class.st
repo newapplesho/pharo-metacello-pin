@@ -307,10 +307,8 @@ MPinOccurrence >> unsupportedReason [
 	reference isSupported ifFalse: [ ^ 'repository scheme not supported: ' , reference url ].
 	reference isWellFormed ifFalse: [ ^ 'malformed repository description' ].
 	kind = #baseline ifTrue: [
-			(projectName notNil and: [
-				 projectName notEmpty and: [
-					 projectName allSatisfy: [ :each | MPinReference isAsciiAlphaNumeric: each ] ] ])
-				ifFalse: [ ^ 'baseline name must be alphanumeric' ].
+			(MPinReference isBaselineName: projectName) ifFalse: [
+				^ 'baseline name must be alphanumeric' ].
 			^ nil ].
 	kind = #package ifTrue: [
 			(MPinReference isSafeName: projectName) ifFalse: [

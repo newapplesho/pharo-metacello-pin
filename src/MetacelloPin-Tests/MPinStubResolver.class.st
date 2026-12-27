@@ -14,7 +14,8 @@ Class {
 		'tags',
 		'fileTreeSources',
 		'branches',
-		'isDisconnected'
+		'isDisconnected',
+		'resolved'
 	],
 	#category : #'MetacelloPin-Tests'
 }
@@ -119,6 +120,7 @@ MPinStubResolver >> initialize [
 	tags := Dictionary new.
 	fileTreeSources := Dictionary new.
 	branches := Set new.
+	resolved := Bag new.
 	defaultBranch := 'main'.
 	isDisconnected := false
 ]
@@ -136,10 +138,18 @@ MPinStubResolver >> project: aProjectKey tags: aCollectionOfAssociations [
 	tags at: aProjectKey put: aCollectionOfAssociations
 ]
 
+{ #category : #accessing }
+MPinStubResolver >> resolved [
+	"Answer the project keys that resolveSha: was asked for, once for each time."
+
+	^ resolved
+]
+
 { #category : #resolving }
 MPinStubResolver >> resolveSha: aReference [
 
 	self checkConnection.
+	resolved add: aReference projectKey.
 	^ shas
 		  at: aReference projectKey , '@' , aReference refOrHead
 		  ifAbsent: [ MPinNotFoundError signal: 'unknown ref ' , aReference url ]

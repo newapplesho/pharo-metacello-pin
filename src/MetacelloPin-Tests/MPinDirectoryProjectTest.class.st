@@ -291,3 +291,14 @@ MPinDirectoryProjectTest >> testSameBaselineInTwoPlacesFails [
 			self assert: (error messageText includesSubstring: file fullName).
 			self assert: (error messageText includesSubstring: copy fullName) ]
 ]
+
+{ #category : #'tests-files' }
+MPinDirectoryProjectTest >> testBaselineMayInheritFromAClassOutsideTheProject [
+	"A shared superclass in another package, which is not in this image, may be a baseline."
+
+	self writeClass: 'BaselineOfApp' superclass: 'AcmeSharedBaseline' methods: {
+			('baseline: spec [
+	<baseline>
+	' , (self request: 'X')) }.
+	self assert: (self namesToLockIn: 'App') equals: #( 'X' )
+]

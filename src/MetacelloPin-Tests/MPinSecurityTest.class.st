@@ -218,3 +218,17 @@ MPinSecurityTest >> testUpdateRefMustBeSafe [
 	#( '../x' 'v1?x=1' 'a b' '' ) do: [ :each |
 		self should: [ MPinUpdater new ref: each ] raise: MPinError ]
 ]
+
+{ #category : #'tests-locking' }
+MPinSecurityTest >> testMissingProjectsCountTowardMaxEntries [
+
+	self
+		should: [
+			(MPinLocker resolver: MPinStubResolver new)
+				maxEntries: 2;
+				lockBaselines: { (MPinBaseline name: 'X' dependencies: ((1 to: 3) collect: [ :each |
+							   MPinDependency
+								   name: 'Gone' , each printString
+								   repository: 'github://o/gone' , each printString , ':main/src' ])) } ]
+		raise: MPinError
+]

@@ -22,6 +22,7 @@ Class {
 		'chooser',
 		'entries',
 		'maxEntries',
+		'notFound',
 		'platformAttributes'
 	],
 	#category : #'MetacelloPin-Lock'
@@ -74,15 +75,19 @@ MPinLocker >> entriesForOtherPlatforms: aCollectionOfPlans [
 { #category : #private }
 MPinLocker >> entryFor: aDependency [
 	"Answer the entry for aDependency with its own dependencies, or nil if the
-	project does not exist."
+	project does not exist. A project that was not found is not asked for again, and counts
+	toward maxEntries like one that was."
 
 	| entry |
 	entries detect: [ :each | each isFor: aDependency ] ifFound: [ :each | ^ each ].
-	entries size >= maxEntries ifTrue: [
+	(notFound includes: aDependency) ifTrue: [ ^ nil ].
+	entries size + notFound size >= maxEntries ifTrue: [
 		^ MPinError signal: 'the project has more than ' , maxEntries printString
 			  , ' dependencies' ].
 	entry := chooser entryFor: aDependency.
-	entry ifNil: [ ^ nil ].
+	entry ifNil: [
+		notFound add: aDependency.
+		^ nil ].
 	(self previous notNil and: [ self previous projects identityIncludes: entry ])
 		ifFalse: [ self readBaselineOf: entry ]
 		ifTrue: [ entry warning ifNotNil: [ entry := self readAgain: entry ] ].
@@ -103,6 +108,7 @@ MPinLocker >> initialize [
 	super initialize.
 	chooser := MPinCommitChooser new.
 	entries := OrderedCollection new.
+	notFound := Set new.
 	maxEntries := 500.
 	platformAttributes := MPinPlatforms imageAttributes
 ]
@@ -178,6 +184,7 @@ MPinLocker >> occurrencesIn: anEntry ifUnreadable: aBlock [
 		ifNotNil: [ :source |
 			^ self
 				  scan: [
+					  self checkSuperclassIn: source.
 					  self occurrencesRunIn: className sources: (MPinScanner new tonelMethodSourcesIn: source) ]
 				  ifUnreadable: aBlock ].
 	(self fetch: [
@@ -196,10 +203,28 @@ MPinLocker >> occurrencesIn: anEntry ifUnreadable: aBlock [
 ]
 
 { #category : #private }
+MPinLocker >> checkSuperclassIn: aTonelSource [
+	"Signal MPinUnparsableMethod if the class in aTonelSource has a superclass other than
+	BaselineOf: its specs may come from there, and I do not read it."
+
+	| name |
+	name := MPinScanner new superclassNameIn: aTonelSource.
+	(name isNil or: [ name = 'BaselineOf' ]) ifTrue: [ ^ self ].
+	MPinUnparsableMethod signal: 'its superclass ' , name , ' is not read'
+]
+
+{ #category : #private }
 MPinLocker >> occurrencesRunIn: aClassName sources: aCollectionOfMethodSources [
 
-	^ (MPinBaselineRun className: aClassName classes: { (aCollectionOfMethodSources collect: [ :each |
-			     MPinBaselineMethod className: aClassName source: each ]) }) occurrences
+	"Only this class is read. If its start method is in a superclass, say so, as for a method
+	that cannot be parsed."
+
+	| run |
+	run := MPinBaselineRun className: aClassName classes: { (aCollectionOfMethodSources collect: [ :each |
+		        MPinBaselineMethod className: aClassName source: each ]) }.
+	run hasStartMethod ifFalse: [
+		MPinUnparsableMethod signal: aClassName , ' has no <baseline> method' ].
+	^ run occurrences
 ]
 
 { #category : #accessing }

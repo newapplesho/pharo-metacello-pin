@@ -95,7 +95,9 @@ and neither does a superclass that only holds helpers, since Metacello never run
 own. If the folder has two copies of one baseline, say a Tonel one and an old FileTree one,
 `lock` and `load` stop and name both: point them at a folder with only one.
 For a FileTree dependency, `lock` downloads every instance method of the baseline class, since
-some baselines (Seaside's, for one) spread their specs over many methods.
+some baselines (Seaside's, for one) spread their specs over many methods. It doesn't download
+the superclass of a dependency's baseline. When it can tell that specs may come from there,
+the entry in `metacello.lock` gets a warning.
 
 `metacello.lock` can be shared by several Pharo versions: it records the references for
 every platform, but only looks up those for the image that runs `lock`. If a baseline in
@@ -361,8 +363,9 @@ For example, `project outdated` prints:
 Inspect it (Ctrl+I) instead shows the references as objects (`occurrences`). The pin method
 is called `pinAll` because `Object>>pin` already means something else in Pharo.
 
-These ask GitHub each time, with `GITHUB_TOKEN` when it is set. To use another resolver, send `project resolver: aResolver` first, or call
-`pinWith:`, `outdatedWith:`, `updateWith:` and `lockWith:` directly.
+These ask GitHub each time, with `GITHUB_TOKEN` when it is set. To use another resolver,
+send `project resolver: aResolver` first, or call `pinWith:`, `outdatedWith:`, `updateWith:`
+and `lockWith:` directly.
 
 `pinAll`, `update` and `updatePackage:` write immediately and there is no undo, so review
 the change in Iceberg or with `git diff`. Like the GUI, the Playground is busy until GitHub

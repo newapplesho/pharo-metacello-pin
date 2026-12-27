@@ -390,9 +390,11 @@ MPinCommand >> sourceToLoad [
 { #category : #commands }
 MPinCommand >> update [
 	"With a metacello.lock for this directory, move the commits in it and leave the baselines
-	alone. Otherwise move the pins in the baselines."
+	alone. Otherwise move the pins in the baselines. A lock file for a directory that is gone
+	is for this one moved: updateLock fails then and says how to fix the file."
 
-	self projectLock isForProject ifTrue: [ ^ self updateLock ].
+	(self projectLock isForProject or: [ self projectLock isForMovedProject ]) ifTrue: [
+		^ self updateLock ].
 	(self optionAt: '--lockfile') ifNotNil: [
 			self fail: 'no lock file for this directory at ' , self projectLock file fullName
 				, '; run metacello-pin lock' ].

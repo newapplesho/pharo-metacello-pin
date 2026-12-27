@@ -1,7 +1,7 @@
 "
 I resolve references through the GitHub REST API and read baseline sources from
 raw.githubusercontent.com. A token in the `GITHUB_TOKEN` environment variable raises the
-API rate limit.
+API rate limit. `cache` keeps the API answers for this run.
 "
 Class {
 	#name : #MPinGitHubResolver,
@@ -82,14 +82,9 @@ MPinGitHubResolver >> errorClassFor: aStatusCode [
 { #category : #resolving }
 MPinGitHubResolver >> defaultBranchOf: aReference [
 
-	| repository |
-	repository := self parseJson: (self
-			               apiGet: '/repos/' , aReference projectKey
-			               accept: 'application/vnd.github+json').
-	(repository isDictionary and: [ (repository at: 'default_branch' ifAbsent: [ nil ]) isString ])
-		ifFalse: [
-			^ MPinError signal: 'no default branch in the answer for ' , aReference projectKey ].
-	^ repository at: 'default_branch'
+	^ cache
+		  at: aReference projectKey , '/default_branch'
+		  ifAbsentPut: [ self readDefaultBranchOf: aReference ]
 ]
 
 { #category : #resolving }
@@ -131,13 +126,14 @@ MPinGitHubResolver >> fetch: aReference path: aPath at: aSha [
 { #category : #resolving }
 MPinGitHubResolver >> hasBranch: aReference [
 
-	^ [
-	  self
-		  apiGet: '/repos/' , aReference projectKey , '/branches/' , aReference ref
-		  accept: 'application/vnd.github+json'.
-	  true ]
-		  on: MPinNotFoundError
-		  do: [ false ]
+	| key |
+	key := aReference projectKey , '/branches/' , aReference ref.
+	^ cache at: key ifAbsentPut: [
+		  [
+		  self apiGet: '/repos/' , key accept: 'application/vnd.github+json'.
+		  true ]
+			  on: MPinNotFoundError
+			  do: [ false ] ]
 ]
 
 { #category : #private }
@@ -156,6 +152,19 @@ MPinGitHubResolver >> listTags: aReference [
 	^ cache
 		  at: aReference projectKey , '/tags'
 		  ifAbsentPut: [ self readTagPagesOf: aReference ]
+]
+
+{ #category : #private }
+MPinGitHubResolver >> readDefaultBranchOf: aReference [
+
+	| repository |
+	repository := self parseJson: (self
+			               apiGet: '/repos/' , aReference projectKey
+			               accept: 'application/vnd.github+json').
+	(repository isDictionary and: [ (repository at: 'default_branch' ifAbsent: [ nil ]) isString ])
+		ifFalse: [
+			^ MPinError signal: 'no default branch in the answer for ' , aReference projectKey ].
+	^ repository at: 'default_branch'
 ]
 
 { #category : #private }

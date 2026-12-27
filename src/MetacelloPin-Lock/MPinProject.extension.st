@@ -9,11 +9,9 @@ MPinProject >> baselinesToLock [
 
 	| sources |
 	sources := self sources.
-	(sources collect: [ :each | each name ] as: Set) do: [ :name |
-		| same |
-		same := sources select: [ :each | each name = name ].
+	(sources groupedBy: [ :each | each name ]) valuesDo: [ :same |
 		same size > 1 ifTrue: [
-			MPinError signal: 'BaselineOf' , name , ' is in more than one place: '
+			MPinError signal: 'BaselineOf' , same first name , ' is in more than one place: '
 				, (', ' join: (same collect: [ :each | each location ]))
 				, '; use a folder that has only one of them' ] ].
 	^ [

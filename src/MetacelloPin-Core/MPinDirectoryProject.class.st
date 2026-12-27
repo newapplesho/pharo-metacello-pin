@@ -1,7 +1,8 @@
 "
 I am a directory of Tonel or FileTree packages. My `sources` are all the baselines in it and
 the directories below, or the directory itself if it is a FileTree class. A class counts if
-its name starts with BaselineOf and its superclasses lead to BaselineOf. Pinning and updating rewrite their files in place.
+its name starts with BaselineOf and its superclasses can lead to BaselineOf
+(`MPinFileBaselineSource>>isBaselineClass`). Pinning and updating rewrite their files in place.
 "
 Class {
 	#name : #MPinDirectoryProject,

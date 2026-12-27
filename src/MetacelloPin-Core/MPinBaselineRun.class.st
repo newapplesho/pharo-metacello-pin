@@ -5,9 +5,10 @@ order.
 Metacello sends the selector of the first `<baseline>` method of the class or its
 superclasses. If there is none, Metacello stops with an error; I start from `baseline:`
 then. A class with neither, such as a superclass that only holds helpers, is not run on its
-own, so I answer nothing for it. In place of each message to self or super I put the references of the method it runs,
-inside the `spec for:do:` blocks around the message. A method that nothing sends is left out,
-because Metacello never runs it.
+own, so I answer nothing for it; `hasStartMethod` tells this case. In place of each message
+to self or super I put the references of the method it runs, inside the `spec for:do:`
+blocks around the message. A method that nothing sends is left out, because Metacello never
+runs it.
 
 `className` is the class that Metacello runs. `classes` holds the methods of that class and
 of its superclasses, in this order: a collection of `MPinBaselineMethod`s for each class.
@@ -56,6 +57,12 @@ MPinBaselineRun >> maxRuns [
 	methods that do the same, would take very long to follow."
 
 	^ 1000
+]
+
+{ #category : #testing }
+MPinBaselineRun >> hasStartMethod [
+
+	^ (self lookUp: self startSelector in: classes) notNil
 ]
 
 { #category : #reading }

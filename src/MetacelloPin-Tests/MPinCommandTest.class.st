@@ -539,3 +539,22 @@ MPinCommandTest >> testSameBaselineInTwoPlacesStopsLockAndLoad [
 		self assert: ((self runCommand: each first options: each allButFirst) includesSubstring:
 				 'BaselineOfSample is in more than one place') ]
 ]
+
+{ #category : #'tests-lock' }
+MPinCommandTest >> testUpdateAfterMovingTheProjectFails [
+	"The lock file names src, which is gone: it belongs to the moved project, so update must
+	not move the pins in the baselines instead."
+
+	| moved before |
+	self assert: (self runCommand: 'lock') isNil.
+	self writeBaseline: MPinTestFixtures pinnedTonelSample.
+	moved := directory / 'source'.
+	(directory / 'src') renameTo: 'source'.
+	before := (moved / 'BaselineOfSample' / 'BaselineOfSample.class.st') contents.
+	resolver := MPinTestFixtures updateResolver.
+	self assert: ((self runArguments: { 'update'. moved fullName }) includesSubstring:
+			 'is for the directory src, not source').
+	self
+		assert: (moved / 'BaselineOfSample' / 'BaselineOfSample.class.st') contents
+		equals: before
+]

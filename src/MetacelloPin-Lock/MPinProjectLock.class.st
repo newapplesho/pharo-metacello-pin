@@ -5,14 +5,15 @@ I find, read and write the `metacello.lock` of an `MPinDirectoryProject`.
 repository, or the one set with `file:`. A new one goes into the root of the repository, or
 into the directory if there is no repository. Locking starts from it and keeps its commits
 (`MPinLocker>>previous:`). It names the directory, so that two projects in one repository
-cannot overwrite each other's lock.
+cannot overwrite each other's lock. `stored` is my file, read once.
 "
 Class {
 	#name : #MPinProjectLock,
 	#superclass : #Object,
 	#instVars : [
 		'project',
-		'file'
+		'file',
+		'stored'
 	],
 	#category : #'MetacelloPin-Lock'
 }
@@ -73,7 +74,8 @@ MPinProjectLock >> file [
 { #category : #accessing }
 MPinProjectLock >> file: aFileReference [
 
-	file := aFileReference asAbsolute canonicalize
+	file := aFileReference asAbsolute canonicalize.
+	stored := nil
 ]
 
 { #category : #private }
@@ -94,8 +96,20 @@ MPinProjectLock >> isForProject [
 	"Answer whether my file exists and is for this project. Another project in the repository
 	may have one that is not."
 
-	^ self file exists and: [
-		  (MPinLockfile fromString: self file contents) directory = self directoryName ]
+	^ self storedLockfile
+		  ifNil: [ false ]
+		  ifNotNil: [ :lockfile | lockfile directory = self directoryName ]
+]
+
+{ #category : #testing }
+MPinProjectLock >> isForMovedProject [
+	"Answer whether my file names another directory that does not exist any more. The project
+	was probably moved then, and the file is still its own, not another project's."
+
+	| lockfile |
+	lockfile := self storedLockfile ifNil: [ ^ false ].
+	^ lockfile directory ~= self directoryName and: [
+		  (self file parent resolveString: lockfile directory) isDirectory not ]
 ]
 
 { #category : #locking }
@@ -111,8 +125,7 @@ MPinProjectLock >> lockfile [
 	"Answer the MPinLockfile in my file, or nil if there is none."
 
 	| lockfile |
-	self file exists ifFalse: [ ^ nil ].
-	lockfile := MPinLockfile fromString: self file contents.
+	lockfile := self storedLockfile ifNil: [ ^ nil ].
 	lockfile directory = self directoryName ifFalse: [
 			MPinError signal: self file fullName , ' is for the directory ' , lockfile directory
 				, ', not ' , self directoryName
@@ -156,8 +169,17 @@ MPinProjectLock >> setProject: aDirectoryProject [
 	project := aDirectoryProject
 ]
 
+{ #category : #private }
+MPinProjectLock >> storedLockfile [
+	"Answer the MPinLockfile in my file, whatever directory it names, or nil if there is none."
+
+	self file exists ifFalse: [ ^ nil ].
+	^ stored ifNil: [ stored := MPinLockfile fromString: self file contents ]
+]
+
 { #category : #writing }
 MPinProjectLock >> write: aLockfile [
 
-	aLockfile writeStonTo: self file
+	aLockfile writeStonTo: self file.
+	stored := nil
 ]

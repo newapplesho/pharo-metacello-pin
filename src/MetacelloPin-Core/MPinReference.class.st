@@ -83,6 +83,15 @@ MPinReference class >> isAsciiAlphaNumeric: aCharacter [
 ]
 
 { #category : #testing }
+MPinReference class >> isBaselineName: aString [
+	"The name goes into the class name BaselineOf<name> and into file paths: allow only ASCII
+	letters and digits."
+
+	^ aString isEmptyOrNil not and: [
+		  aString allSatisfy: [ :each | self isAsciiAlphaNumeric: each ] ]
+]
+
+{ #category : #testing }
 MPinReference class >> isSafeName: aString [
 	"Owner, project and ref names end up in API and raw URLs: allow ASCII letters and
 	digits, '.', '_' and '-', but no '..'."
